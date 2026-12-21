@@ -1,0 +1,78 @@
+// Decodes the binary payload produced by `src-tauri/src/step/pack.rs`.
+
+export type Range = [offset: number, length: number];
+
+export interface ShellHeader {
+  stepId: number;
+  color: [number, number, number] | null;
+  faces: number;
+  failedFaces: number;
+  bbox: [number, number, number, number, number, number];
+  positions: Range;
+  normals: Range;
+  indices: Range;
+  colors: Range | null;
+  edges: Range;
+  faceRanges: Range;
+}
+
+export interface InstanceData {
+  shell: number;
+  name: string;
+  matrix: number[];
+}
+
+export interface TreeData {
+  name: string;
+  children: TreeData[];
+  instances: InstanceData[];
+}
+
+export interface ModelHeader {
+  fileName: string;
+  units: string | null;
+  schema: string | null;
+  originatingSystem: string | null;
+  parseMs: number;
+  meshMs: number;
+  failedShells: number;
+  shells: ShellHeader[];
+  tree: TreeData;
+}
+
+export interface ShellData {
+  header: ShellHeader;
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  colors: Uint8Array | null;
+  edges: Float32Array;
+}
+
+export interface DecodedModel {
+  header: ModelHeader;
+  shells: ShellData[];
+  bytes: number;
+}
+
+export function decodeModel(buf: ArrayBuffer): DecodedModel {
+  const view = new DataView(buf);
+  const magic = String.fromCharCode(...new Uint8Array(buf, 0, 4));
+  if (magic !== "STPV") throw new Error("Unexpected payload from loader");
+  const jsonLen = view.getUint32(4, true);
+  const json = new TextDecoder().decode(new Uint8Array(buf, 8, jsonLen));
+  const header = JSON.parse(json) as ModelHeader;
+  const blob = 8 + Math.ceil(jsonLen / 4) * 4;
+
+  const f32 = ([off, len]: Range) => new Float32Array(buf, blob + off, len);
+  const u32 = ([off, len]: Range) => new Uint32Array(buf, blob + off, len);
+  const shells = header.shells.map((h) => ({
+    header: h,
+    positions: f32(h.positions),
+    normals: f32(h.normals),
+    indices: u32(h.indices),
+    colors: h.colors ? new Uint8Array(buf, blob + h.colors[0], h.colors[1]) : null,
+    edges: f32(h.edges),
+  }));
+  return { header, shells, bytes: buf.byteLength };
+}

@@ -1,0 +1,87 @@
+{
+  "lockfile_version": "1",
+  "packages": {
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581&narHash=sha256-HMxPvn%2BE8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A%3D"
+    },
+    "nodejs@24": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "plugin_version": "0.0.6",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#nodejs",
+      "source": "devbox-search",
+      "version": "24.22.3",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/4wnx1hyjiwqi2q6sj2n60qx61g349i33-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/4wnx1hyjiwqi2q6sj2n60qx61g349i33-nodejs-24.22.3"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/qfd3m29nagvzsb3jsix49g0ryhblhxcc-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/qfd3m29nagvzsb3jsix49g0ryhblhxcc-nodejs-24.22.3"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/bf8l35gnhcq5qxn5yfi9y8fdy72j8m8h-nodejs-24.22.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/bf8l35gnhcq5qxn5yfi9y8fdy72j8m8h-nodejs-24.22.3"
+        }
+      }
+    },
+    "rustup@latest": {
+      "last_modified": "2026-12-17T07:46:21Z",
+      "plugin_version": "0.0.1",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#rustup",
+      "source": "devbox-search",
+      "version": "1.29.3",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/0s01zl4b53wg8ysamcbbblrgy5i9x83d-rustup-1.29.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/0s01zl4b53wg8ysamcbbblrgy5i9x83d-rustup-1.29.3"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/4vhx9s71dk5bcyhg5n44ai3jzlaj5bip-rustup-1.29.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/4vhx9s71dk5bcyhg5n44ai3jzlaj5bip-rustup-1.29.3"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/gj13d8lsbwdrbw9x2ycngmfggn8zmmxb-rustup-1.29.3",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/gj13d8lsbwdrbw9x2ycngmfggn8zmmxb-rustup-1.29.3"
+        }
+      }
+    }
+  }
+}

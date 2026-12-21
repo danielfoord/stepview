@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StepView</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 7l9 5 9-5M12 12v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>StepView</span>
+      </div>
+      <button id="btn-open" class="primary" title="Open STEP file (⌘O)">
+        <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        Open
+      </button>
+      <label class="select" title="Tessellation quality (reloads the model)">
+        <span>Quality</span>
+        <select id="sel-quality">
+          <option value="draft">Draft</option>
+          <option value="normal" selected>Normal</option>
+          <option value="fine">Fine</option>
+        </select>
+      </label>
+
+      <div class="sep"></div>
+
+      <div class="group" role="group" aria-label="Display mode">
+        <button data-mode="shaded-edges" class="active" title="Shaded with edges">Shaded + edges</button>
+        <button data-mode="shaded" title="Shaded">Shaded</button>
+        <button data-mode="edges" title="Edges only">Edges</button>
+        <button data-mode="xray" title="X-ray (X)">X-ray</button>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="group" role="group" aria-label="Standard views">
+        <button data-view="iso" title="Isometric (0)">Iso</button>
+        <button data-view="front" title="Front (1)">Front</button>
+        <button data-view="top" title="Top (2)">Top</button>
+        <button data-view="right" title="Right (3)">Right</button>
+        <button data-view="back" title="Back">Back</button>
+        <button data-view="left" title="Left">Left</button>
+        <button data-view="bottom" title="Bottom">Bottom</button>
+      </div>
+      <button id="btn-fit" title="Fit all (F)">Fit</button>
+
+      <div class="spacer"></div>
+
+      <button id="btn-ortho" class="toggle" title="Orthographic projection (P)">Ortho</button>
+      <button id="btn-grid" class="toggle on" title="Ground grid (G)">Grid</button>
+      <button id="btn-section" class="toggle" title="Section plane (S)">Section</button>
+    </header>
+
+    <main>
+      <aside class="panel left">
+        <div class="panel-head">
+          <span>Model tree</span>
+          <button id="btn-showall" class="ghost small" title="Show everything (⇧H)">Show all</button>
+        </div>
+        <div id="tree" class="tree"><p class="muted pad">No model loaded.</p></div>
+      </aside>
+
+      <section id="viewport">
+        <div id="empty" class="empty">
+          <div class="empty-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M3 7l9 5 9-5M12 12v10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+            <h1>Drop a STEP file here</h1>
+            <p>.step / .stp (AP203, AP214, AP242) — or <a href="#" id="link-open">browse…</a></p>
+            <p class="muted small">Rotate: left drag · Pan: right/middle drag · Zoom: wheel · Select: click · Focus: double-click</p>
+          </div>
+        </div>
+
+        <div id="section-bar" class="floating section-bar" hidden>
+          <div class="group small" role="group" aria-label="Section axis">
+            <button data-axis="x" class="active">X</button>
+            <button data-axis="y">Y</button>
+            <button data-axis="z">Z</button>
+          </div>
+          <input id="section-pos" type="range" min="0" max="1000" value="500" />
+          <button id="section-flip" class="ghost small" title="Flip side">Flip</button>
+        </div>
+
+        <div id="drop" class="drop" hidden><div>Release to open</div></div>
+
+        <div id="loading" class="loading" hidden>
+          <div class="loading-card">
+            <div class="spinner"></div>
+            <div id="loading-stage">Loading…</div>
+            <div class="bar"><div id="loading-bar"></div></div>
+            <div id="loading-file" class="muted small"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel right">
+        <div class="panel-head"><span>Selection</span></div>
+        <div id="selection" class="props"><p class="muted">Click a part to inspect it.</p></div>
+        <div class="panel-head"><span>Model</span></div>
+        <div id="stats" class="props"><p class="muted">—</p></div>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="/src/boot.ts"></script>
+  </body>
+</html>

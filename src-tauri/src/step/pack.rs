@@ -1,0 +1,156 @@
+//! Packs a [`Model`] into one binary buffer for the webview:
+//!
+//! ```text
+//! "STPV" | u32 json_len | json (padded to 4) | blob
+//! ```
+//!
+//! The JSON describes the tree and, for every shell, `[byte_offset, length]`
+//! pairs into the blob, so the frontend can wrap typed arrays around it
+//! without copying.
+
+use super::graph::Node;
+use super::{Model, ShellMesh};
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Header<'a> {
+    file_name: &'a str,
+    units: Option<&'a str>,
+    schema: Option<&'a str>,
+    originating_system: Option<&'a str>,
+    parse_ms: u128,
+    mesh_ms: u128,
+    failed_shells: usize,
+    shells: Vec<ShellHeader>,
+    tree: TreeNode,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShellHeader {
+    step_id: u64,
+    color: Option<[f32; 3]>,
+    faces: usize,
+    failed_faces: usize,
+    bbox: [f32; 6],
+    positions: [usize; 2],
+    normals: [usize; 2],
+    indices: [usize; 2],
+    colors: Option<[usize; 2]>,
+    edges: [usize; 2],
+    face_ranges: [usize; 2],
+}
+
+#[derive(Serialize)]
+struct TreeNode {
+    name: String,
+    children: Vec<TreeNode>,
+    instances: Vec<Instance>,
+}
+
+#[derive(Serialize)]
+struct Instance {
+    shell: usize,
+    name: String,
+    matrix: [f64; 16],
+}
+
+#[derive(Default)]
+struct Blob(Vec<u8>);
+
+impl Blob {
+    fn push_bytes(&mut self, b: &[u8], len: usize) -> [usize; 2] {
+        let off = self.0.len();
+        self.0.extend_from_slice(b);
+        while self.0.len() % 4 != 0 {
+            self.0.push(0);
+        }
+        [off, len]
+    }
+
+    fn f32s(&mut self, v: &[f32]) -> [usize; 2] {
+        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        self.push_bytes(&bytes, v.len())
+    }
+
+    fn u32s(&mut self, v: &[u32]) -> [usize; 2] {
+        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        self.push_bytes(&bytes, v.len())
+    }
+}
+
+pub fn pack(model: &Model) -> Vec<u8> {
+    let mut blob = Blob::default();
+    let mut shells = Vec::new();
+    let mut index_of: HashMap<u64, usize> = HashMap::new();
+    let mut failed_shells = 0;
+
+    for (id, mesh) in &model.shells {
+        let Some(m) = mesh else {
+            failed_shells += 1;
+            continue;
+        };
+        index_of.insert(*id, shells.len());
+        shells.push(shell_header(*id, m, &mut blob));
+    }
+
+    let header = Header {
+        file_name: &model.file_name,
+        units: model.units.as_deref(),
+        schema: model.schema.as_deref(),
+        originating_system: model.originating_system.as_deref(),
+        parse_ms: model.parse_ms,
+        mesh_ms: model.mesh_ms,
+        failed_shells,
+        shells,
+        tree: tree_node(&model.tree, &index_of),
+    };
+    let json = serde_json::to_vec(&header).expect("header serialises");
+
+    let mut out = Vec::with_capacity(8 + json.len() + 4 + blob.0.len());
+    out.extend_from_slice(b"STPV");
+    out.extend_from_slice(&(json.len() as u32).to_le_bytes());
+    out.extend_from_slice(&json);
+    while out.len() % 4 != 0 {
+        out.push(b' ');
+    }
+    out.extend_from_slice(&blob.0);
+    out
+}
+
+fn shell_header(step_id: u64, m: &ShellMesh, blob: &mut Blob) -> ShellHeader {
+    let face_ranges: Vec<u32> = m.face_ranges.iter().flatten().copied().collect();
+    ShellHeader {
+        step_id,
+        color: m.color,
+        faces: m.faces,
+        failed_faces: m.failed_faces,
+        bbox: m.bbox,
+        positions: blob.f32s(&m.positions),
+        normals: blob.f32s(&m.normals),
+        indices: blob.u32s(&m.indices),
+        colors: m.colors.as_ref().map(|c| blob.push_bytes(c, c.len())),
+        edges: blob.f32s(&m.edges),
+        face_ranges: blob.u32s(&face_ranges),
+    }
+}
+
+fn tree_node(n: &Node, index_of: &HashMap<u64, usize>) -> TreeNode {
+    TreeNode {
+        name: n.name.clone(),
+        children: n.children.iter().map(|c| tree_node(c, index_of)).collect(),
+        instances: n
+            .bodies
+            .iter()
+            .filter_map(|b| {
+                Some(Instance {
+                    shell: *index_of.get(&b.shell)?,
+                    name: b.name.clone(),
+                    matrix: b.xform.to_column_major(),
+                })
+            })
+            .collect(),
+    }
+}

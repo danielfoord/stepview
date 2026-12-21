@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a3140"/>
+      <stop offset="1" stop-color="#12161f"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9fd3ff"/>
+      <stop offset="1" stop-color="#5aa9f0"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d7fc4"/>
+      <stop offset="1" stop-color="#2a5e98"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b4f7c"/>
+      <stop offset="1" stop-color="#1c3657"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <g stroke="#0d1118" stroke-width="10" stroke-linejoin="round">
+    <path d="M512 214 L770 363 L512 512 L254 363 Z" fill="url(#top)"/>
+    <path d="M254 363 L512 512 L512 810 L254 661 Z" fill="url(#left)"/>
+    <path d="M770 363 L512 512 L512 810 L770 661 Z" fill="url(#right)"/>
+  </g>
+  <circle cx="641" cy="586" r="62" fill="#12161f" stroke="#9fd3ff" stroke-width="14"/>
+</svg>
