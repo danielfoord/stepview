@@ -1,3 +1,4 @@
+import { type Found, innermost, labelOf, pattern, pieces, search } from "./tree-search";
 import type { SceneNode } from "./viewer";
 
 interface Row {
@@ -14,7 +15,13 @@ const EYE_SHUT =
 /** Lazily rendered product tree with visibility toggles. */
 export class TreeView {
   private rows = new Map<SceneNode, Row>();
-  private selected: SceneNode | null = null;
+  private selected: SceneNode[] = [];
+  private find: RegExp | null = null;
+  private found: Found<SceneNode> | null = null;
+  /** Rows that were open before searching. */
+  private openBefore: SceneNode[] = [];
+  /** The search text; set it with `filter`. */
+  query = "";
   root: SceneNode | null = null;
 
   onSelect: (n: SceneNode) => void = () => {};
@@ -26,7 +33,9 @@ export class TreeView {
 
   set(root: SceneNode | null) {
     this.rows.clear();
-    this.selected = null;
+    this.selected = [];
+    this.find = null;
+    this.found = null;
     this.root = root;
     this.host.replaceChildren();
     if (!root) {
@@ -40,6 +49,61 @@ export class TreeView {
     this.expand(root);
     // Open the first level of big assemblies too.
     if (root.children.length === 1) this.expand(root.children[0]);
+    if (this.query) this.filter(this.query);
+  }
+
+  /** Shows only the nodes whose name contains `query`, and what is around them. */
+  filter(query: string) {
+    this.query = query;
+    if (!this.root) return;
+    const find = pattern(query);
+    if (!find && !this.find) return;
+    const open = () => [...this.rows].filter(([, r]) => r.expanded).map(([n]) => n);
+    if (!this.find) this.openBefore = open();
+    this.find = find;
+    this.found = find && search(this.root, find);
+    const { found } = this;
+    // Rows made while opening come out filtered; the ones there already need it.
+    for (const [node, row] of this.rows) this.applyFilter(node, row.el);
+    const wanted = found?.open ?? new Set(this.openBefore);
+    for (const n of open()) if (!wanted.has(n)) this.collapse(n);
+    // From the top down: a row exists only once its parent has been opened.
+    const expand = (n: SceneNode) => {
+      if (!wanted.has(n)) return;
+      this.expand(n);
+      n.children.forEach(expand);
+    };
+    expand(this.root);
+    // Show where the selection is once the whole tree is back.
+    if (!found) this.select(this.selected);
+  }
+
+  /** How many names match, or null when not searching. */
+  get matchCount() {
+    return this.found?.matches.length ?? null;
+  }
+
+  /** What selecting all matches selects. */
+  get matches(): SceneNode[] {
+    return this.found ? innermost(this.found) : [];
+  }
+
+  private applyFilter(node: SceneNode, li: HTMLElement) {
+    li.hidden = !!this.found && !this.found.shown.has(node);
+    const label = li.querySelector<HTMLElement>(":scope > .row > .label")!;
+    if (!this.find) {
+      if (label.childElementCount) label.textContent = labelOf(node);
+      return;
+    }
+    if (li.hidden) return;
+    label.replaceChildren(
+      ...pieces(labelOf(node), this.find).map(({ text, hit }) => {
+        if (!hit) return text;
+        const mark = document.createElement("mark");
+        mark.textContent = text;
+        return mark;
+      }),
+    );
   }
 
   /** Re-syncs eye icons after visibility changed elsewhere. */
@@ -51,20 +115,17 @@ export class TreeView {
     }
   }
 
-  select(node: SceneNode | null, reveal = true) {
-    if (this.selected) this.rows.get(this.selected)?.el.classList.remove("selected");
-    this.selected = node;
-    if (!node) return;
-    if (reveal) {
+  /** Marks the nodes as selected, and opens the tree to show them. */
+  select(nodes: SceneNode[]) {
+    for (const n of this.selected) this.rows.get(n)?.el.classList.remove("selected");
+    this.selected = nodes;
+    for (const node of nodes) {
       const path: SceneNode[] = [];
       for (let p = node.parent; p; p = p.parent) path.unshift(p);
       path.forEach((p) => this.expand(p));
+      this.rows.get(node)?.el.classList.add("selected");
     }
-    const row = this.rows.get(node);
-    if (row) {
-      row.el.classList.add("selected");
-      if (reveal) row.el.querySelector(".row")?.scrollIntoView({ block: "nearest" });
-    }
+    if (nodes.length) this.rows.get(nodes[0])?.el.querySelector(".row")?.scrollIntoView({ block: "nearest" });
   }
 
   private expand(node: SceneNode) {
@@ -109,7 +170,7 @@ export class TreeView {
 
     const label = document.createElement("span");
     label.className = "label";
-    label.textContent = node.name || "(unnamed)";
+    label.textContent = labelOf(node);
     label.title = node.name;
 
     const count = document.createElement("span");
@@ -139,6 +200,7 @@ export class TreeView {
 
     li.append(row);
     if (!node.visible) li.classList.add("hidden-node");
+    this.applyFilter(node, li);
     this.rows.set(node, { el: li, childList: null, expanded: false });
     return li;
   }

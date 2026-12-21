@@ -72,6 +72,10 @@
           <span>Model tree</span>
           <button id="btn-showall" class="ghost small" title="Show everything (⇧H)">Show all</button>
         </div>
+        <div class="search">
+          <input id="tree-search" type="search" placeholder="Search parts (⌘F)" title="Search the tree by name. Enter selects all matches, Esc clears." aria-label="Search the model tree" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled />
+          <span id="tree-count" class="muted" role="status"></span>
+        </div>
         <div id="tree" class="tree"><p id="tree-empty" class="muted pad">No model loaded.</p></div>
       </aside>
 

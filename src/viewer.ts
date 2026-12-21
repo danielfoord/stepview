@@ -87,7 +87,8 @@ export class Viewer {
 
   mode: DisplayMode = "shaded-edges";
   showGrid = true;
-  onSelect: (node: SceneNode | null, mesh: THREE.Mesh | null) => void = () => {};
+  /** Empty when the selection is cleared; `mesh` when one body of a node was clicked. */
+  onSelect: (nodes: SceneNode[], mesh: THREE.Mesh | null) => void = () => {};
   /** While set, clicks in the viewport go here instead of selecting. */
   onClick: ((x: number, y: number) => void) | null = null;
   /** After each rendered frame, to keep page overlays on the model. */
@@ -622,7 +623,7 @@ export class Viewer {
 
   // ------------------------------------------------------------ selection
 
-  select(node: SceneNode | null, mesh: THREE.Mesh | null = null) {
+  select(nodes: SceneNode[], mesh: THREE.Mesh | null = null) {
     for (const m of this.selected) m.material = this.baseOf(m);
     this.selected.clear();
     const add = (m: THREE.Mesh) => {
@@ -630,9 +631,9 @@ export class Viewer {
       m.material = this.highlightOf(this.baseOf(m));
     };
     if (mesh) add(mesh);
-    else if (node) collectMeshes(node).forEach(add);
+    else nodes.forEach((n) => collectMeshes(n).forEach(add));
     this.applyMode();
-    this.onSelect(node, mesh);
+    this.onSelect(nodes, mesh);
   }
 
   get selection() {
@@ -654,8 +655,8 @@ export class Viewer {
       if (region) return this.lookFrom(region);
       if (this.onClick) return this.onClick(e.clientX, e.clientY);
       const hit = this.pick(e.clientX, e.clientY);
-      if (hit) this.select((hit.userData as MeshInfo).node, hit);
-      else this.select(null);
+      if (hit) this.select([(hit.userData as MeshInfo).node], hit);
+      else this.select([]);
     });
     // Not while dragging, which turns the model (also when it starts on the cube).
     el.addEventListener("pointermove", (e) => this.hoverCube(e.buttons ? null : this.cubeRegion(e.clientX, e.clientY)));

@@ -319,6 +319,47 @@ main {
 
 /* -------------------------------------------------------------------- tree */
 
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 12px 4px;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  /* The page turns selecting off, which would also stop typing in WebKit. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+.search input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.search input:disabled {
+  opacity: 0.5;
+}
+#tree-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#tree-count:empty {
+  display: none;
+}
+.tree mark {
+  border-radius: 2px;
+  background: rgba(255, 176, 32, 0.4);
+  color: inherit;
+}
+
 .tree {
   flex: 1;
   overflow: auto;

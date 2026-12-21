@@ -126,6 +126,8 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                     &P::copy(app, None)?,
                     &P::paste(app, None)?,
                     &P::select_all(app, None)?,
+                    &P::separator(app)?,
+                    &MenuItem::with_id(app, "find", "Find in Model Tree…", true, Some("CmdOrCtrl+F"))?,
                 ],
             )?,
             &Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?,

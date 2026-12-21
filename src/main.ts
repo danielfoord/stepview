@@ -9,6 +9,7 @@ import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
+import { labelOf } from "./tree-search";
 import {
   Viewer,
   collectMeshes,
@@ -52,7 +53,7 @@ interface Tab {
   tree: TreeView;
   treeHost: HTMLElement;
   treeScroll: number;
-  selNode: SceneNode | null;
+  selNodes: SceneNode[];
   selMesh: THREE.Mesh | null;
   el: HTMLElement;
   closed: boolean;
@@ -74,10 +75,10 @@ function addTab(path: string): Tab {
   treeHost.hidden = true;
   $("#tree").append(treeHost);
   const tree = new TreeView(treeHost);
-  tree.onSelect = (n) => viewer.select(n);
-  tree.onToggle = (n, v) => setVisible(n, v);
+  tree.onSelect = (n) => viewer.select([n]);
+  tree.onToggle = (n, v) => setVisible([n], v);
   tree.onFocus = (n) => viewer.fit(undefined, true, collectMeshes(n));
-  tree.onIsolate = (n) => isolate(n);
+  tree.onIsolate = (n) => isolate([n]);
 
   const el = document.createElement("div");
   el.className = "tab";
@@ -103,7 +104,7 @@ function addTab(path: string): Tab {
     tree,
     treeHost,
     treeScroll: 0,
-    selNode: null,
+    selNodes: [],
     selMesh: null,
     el,
     closed: false,
@@ -169,7 +170,8 @@ function activate(tab: Tab | null) {
   $("#tree-empty").hidden = !!tab;
   $("#empty").hidden = !!tab;
   syncToolbar();
-  renderSelection(tab?.selNode ?? null, tab?.selMesh ?? null);
+  syncSearch();
+  renderSelection(tab?.selNodes ?? [], tab?.selMesh ?? null);
   renderStats();
   renderTabs();
   syncLoading();
@@ -260,7 +262,7 @@ async function load(tab: Tab) {
     tab.model = decoded;
     tab.scene = scene;
     tab.loadMs = performance.now() - t0;
-    tab.selNode = null;
+    tab.selNodes = [];
     tab.selMesh = null;
     tab.tree.set(scene.root);
     tab.status = "ready";
@@ -405,13 +407,14 @@ function renderStats() {
   );
 }
 
-function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
+function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
   const host = $("#selection");
-  if (!node) {
+  if (!nodes.length) {
     host.innerHTML = '<p class="muted">Click a part to inspect it.</p>';
     return;
   }
-  const meshes = mesh ? [mesh] : collectMeshes(node);
+  const one = nodes.length === 1 ? nodes[0] : null;
+  const meshes = mesh ? [mesh] : nodes.flatMap((n) => collectMeshes(n));
   const box = new THREE.Box3();
   let tris = 0;
   let faces = 0;
@@ -426,7 +429,7 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
     shells.add(info.shell);
   }
   const path: string[] = [];
-  for (let p = node.parent; p; p = p.parent) path.unshift(p.name);
+  for (let p = one?.parent; p; p = p.parent) path.unshift(p.name);
   const header = active?.model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
   const stlModel = active?.model?.header.format === "stl";
   const color = header?.color
@@ -435,13 +438,13 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
 
   const title = document.createElement("div");
   title.className = "sel-title";
-  title.textContent = node.name || "(unnamed)";
+  title.textContent = one ? labelOf(one) : `${fmt.format(nodes.length)} selected`;
   const actions = document.createElement("div");
   actions.className = "sel-actions";
   for (const [label, fn] of [
     ["Focus", () => viewer.fit(undefined, true, meshes)],
-    ["Isolate", () => isolate(node)],
-    ["Hide", () => setVisible(node, false)],
+    ["Isolate", () => isolate(nodes)],
+    ["Hide", () => setVisible(nodes, false)],
   ] as const) {
     const b = document.createElement("button");
     b.className = "ghost small";
@@ -470,31 +473,72 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
   host.replaceChildren(title, actions, table);
 }
 
-viewer.onSelect = (node, mesh) => {
+viewer.onSelect = (nodes, mesh) => {
   if (active) {
-    active.selNode = node;
+    active.selNodes = nodes;
     active.selMesh = mesh;
-    active.tree.select(node);
+    active.tree.select(nodes);
   }
-  renderSelection(node, mesh);
+  renderSelection(nodes, mesh);
 };
+
+// ------------------------------------------------------------------ search
+
+const searchBox = $<HTMLInputElement>("#tree-search");
+
+/** Shows the current tab's search. */
+function syncSearch() {
+  const tree = active?.scene ? active.tree : null;
+  searchBox.disabled = !tree;
+  const query = tree?.query ?? "";
+  if (searchBox.value !== query) searchBox.value = query;
+  const n = tree?.matchCount ?? null;
+  $("#tree-count").textContent = n === null ? "" : n === 0 ? "No matches" : n === 1 ? "1 match" : `${fmt.format(n)} matches`;
+}
+
+function setSearch(query: string) {
+  if (!active) return;
+  active.tree.filter(query);
+  if (query) $("#tree").scrollTop = 0;
+  syncSearch();
+}
+
+function focusSearch() {
+  searchBox.focus();
+  searchBox.select();
+}
+
+searchBox.addEventListener("input", () => setSearch(searchBox.value));
+searchBox.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Enter") {
+    const nodes = active?.tree.matches ?? [];
+    if (!nodes.length) return;
+    viewer.select(nodes);
+    searchBox.blur(); // so that H, I and F act on the selection
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if (searchBox.value) setSearch("");
+    else searchBox.blur();
+  }
+});
 
 // ------------------------------------------------------------- visibility
 
-function setVisible(node: SceneNode, visible: boolean) {
-  viewer.setNodeVisible(node, visible);
+function setVisible(nodes: SceneNode[], visible: boolean) {
+  for (const n of nodes) viewer.setNodeVisible(n, visible);
   active?.tree.refresh();
   renderStats();
 }
 
-function isolate(node: SceneNode) {
+function isolate(nodes: SceneNode[]) {
   const r = root();
   if (!r) return;
   viewer.setNodeVisible(r, false);
-  viewer.setNodeVisible(node, true);
+  for (const n of nodes) viewer.setNodeVisible(n, true);
   active?.tree.refresh();
   renderStats();
-  viewer.fit(undefined, true, collectMeshes(node));
+  viewer.fit(undefined, true, nodes.flatMap((n) => collectMeshes(n)));
 }
 
 function showAll() {
@@ -644,8 +688,6 @@ $("#export-form").addEventListener("submit", exportImage);
 
 window.addEventListener("keydown", (e) => {
   if (exportDialog.open) return;
-  const target = e.target as HTMLElement;
-  if (target.tagName === "INPUT" || target.tagName === "SELECT") return;
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.toLowerCase();
 
@@ -682,9 +724,17 @@ window.addEventListener("keydown", (e) => {
     showExport();
     return;
   }
+  if (!nativeMenu && mod && !e.shiftKey && key === "f") {
+    e.preventDefault();
+    focusSearch();
+    return;
+  }
   if (mod || e.altKey) return;
+  // Typing in a field, or changing it with the keyboard.
+  const target = e.target as HTMLElement;
+  if (target.tagName === "INPUT" || target.tagName === "SELECT") return;
   const sel = viewer.selection;
-  const selNode = sel.length ? (sel[0].userData as MeshInfo).node : null;
+  const selNodes = active?.selNodes ?? [];
   switch (e.key) {
     case "f":
     case "F":
@@ -721,18 +771,18 @@ window.addEventListener("keydown", (e) => {
       setMeasure(!measureTool.on);
       break;
     case "h":
-      if (selNode) setVisible(selNode, false);
+      if (selNodes.length) setVisible(selNodes, false);
       break;
     case "H":
       showAll();
       break;
     case "i":
-      if (selNode) isolate(selNode);
+      if (selNodes.length) isolate(selNodes);
       break;
     case "Escape":
       if (measureTool.on && measureTool.hasPicks) measureTool.clear();
       else if (measureTool.on) setMeasure(false);
-      else viewer.select(null);
+      else viewer.select([]);
       break;
   }
 });
@@ -741,6 +791,7 @@ listen<string>("menu", ({ payload }) => {
   if (exportDialog.open) return;
   if (payload === "open") chooseFiles();
   else if (payload === "export-image") showExport();
+  else if (payload === "find") focusSearch();
   else if (payload === "close-tab" && active) closeTab(active);
 });
 

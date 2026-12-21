@@ -31,6 +31,11 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Search the model tree** (`⌘F`) by name. Matches are highlighted and counted, with the
+assemblies around them. `Enter` selects all matching parts, so that `H`, `I` and `F` hide,
+isolate or focus them together; a matching assembly is selected only if nothing inside it
+matches. `Esc` clears the search. Each tab keeps its own.
+
 **Volume, surface area and centroid** are listed for the selected part and for all visible
 parts. They are worked out from the mesh: exact for STL and for flat-faced STEP bodies,
 marked `≈` where STEP curves are approximated (a finer quality gets closer). Cavities
@@ -123,6 +128,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialog and writing |
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
+| `src/tree-search.ts` | Finding tree nodes by name (unit tested) |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
 ## Patched dependencies
