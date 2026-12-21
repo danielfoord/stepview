@@ -10,7 +10,13 @@ Rust + Tauri 2 and a three.js frontend.
 
 Features: model tree with show/hide/isolate, click-to-select with properties,
 shaded/edges/X-ray modes, section plane, ortho/perspective, standard views,
-drag & drop, ⌘O, "Open With…" / CLI file argument, draft/normal/fine tessellation.
+drag & drop, ⌘O, "Open With…" / CLI file arguments, draft/normal/fine tessellation.
+
+Several files open side by side in tabs (⌘O multi-select, dropping several files, Finder,
+or more than one CLI argument). Each tab keeps its own camera, projection, display mode,
+section, visibility, selection, tree and quality; a new tab starts with the settings in
+use when it was opened. Opening a file that is already open switches to its tab. Files
+load one at a time, in the order they were opened.
 
 ## Run
 
@@ -40,6 +46,9 @@ Keyboard: `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `X` X-r
 `S` section, `P` ortho, `G` grid, `H` hide selected, `⇧H` show all, `I` isolate,
 `Esc` deselect. Right-click a tree row to isolate it.
 
+Tabs: `⌘W` close (`⇧⌘W` closes the window), `⌃Tab` / `⌃⇧Tab` or `⌘⇧]` / `⌘⇧[` next /
+previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab to close it.
+
 ## Headless check
 
 ```sh
@@ -50,7 +59,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 
 `--out` writes the payload the UI receives. With `npm run dev` open in a normal browser,
 `http://localhost:1420/?payload=/dev-payloads/x.stpv` previews it with mocked IPC
-(`src/devmock.ts`, dev builds only).
+(`src/devmock.ts`, dev builds only). Repeat `payload=` to open several in tabs.
 
 ## Layout
 
@@ -59,9 +68,9 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
 | `src-tauri/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
-| `src-tauri/src/lib.rs` | Tauri commands (`open_step`, `take_pending_file`) |
-| `src/viewer.ts` | three.js scene, camera, picking, display modes, section |
-| `src/tree.ts`, `src/main.ts` | Model tree and app wiring |
+| `src-tauri/src/lib.rs` | Tauri commands (`open_step`, `take_pending_files`), macOS menu |
+| `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
+| `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
 ## Patched dependencies
 

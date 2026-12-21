@@ -5,7 +5,17 @@ import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
-import { Viewer, collectMeshes, type Axis, type DisplayMode, type MeshInfo, type SceneNode, type ViewName } from "./viewer";
+import {
+  Viewer,
+  collectMeshes,
+  type Axis,
+  type DisplayMode,
+  type DisplaySettings,
+  type MeshInfo,
+  type ModelScene,
+  type SceneNode,
+  type ViewName,
+} from "./viewer";
 
 type Progress =
   | { stage: "reading" | "parsing" | "structure" | "packing" }
@@ -15,58 +25,257 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 const $$ = <T extends HTMLElement = HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
 
 const viewer = new Viewer($("#viewport"));
-const tree = new TreeView($("#tree"));
 const appWindow = getCurrentWindow();
 
-let model: DecodedModel | null = null;
-let root: SceneNode | null = null;
-let currentPath: string | null = null;
-let loading = false;
+/** In the macOS app, ⌘O and ⌘W are menu items (see lib.rs) rather than page shortcuts. */
+const nativeMenu = !("__STEPVIEW_MOCK__" in window) && navigator.userAgent.includes("Mac");
+
+// --------------------------------------------------------------------- tabs
+
+/** One open file. Its scene, tree and selection live as long as the tab. */
+interface Tab {
+  path: string;
+  name: string;
+  quality: string;
+  /** Display settings when it was opened, used when it is first shown. */
+  settings: DisplaySettings;
+  /** Waiting for its turn to load, loading, or shown. A ready tab may be reloading. */
+  status: "queued" | "loading" | "ready";
+  stage: { text: string; frac: number };
+  model: DecodedModel | null;
+  scene: ModelScene | null;
+  loadMs: number;
+  tree: TreeView;
+  treeHost: HTMLElement;
+  treeScroll: number;
+  selNode: SceneNode | null;
+  selMesh: THREE.Mesh | null;
+  el: HTMLElement;
+  closed: boolean;
+}
+
+const tabs: Tab[] = [];
+let active: Tab | null = null;
+/** Files load one at a time, in the order they were opened. */
+const queue: Tab[] = [];
+let loadingTab: Tab | null = null;
+
+const root = () => active?.scene?.root ?? null;
+
+function addTab(path: string): Tab {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const treeHost = document.createElement("div");
+  treeHost.hidden = true;
+  $("#tree").append(treeHost);
+  const tree = new TreeView(treeHost);
+  tree.onSelect = (n) => viewer.select(n);
+  tree.onToggle = (n, v) => setVisible(n, v);
+  tree.onFocus = (n) => viewer.fit(undefined, true, collectMeshes(n));
+  tree.onIsolate = (n) => isolate(n);
+
+  const el = document.createElement("div");
+  el.className = "tab";
+  el.setAttribute("role", "tab");
+  el.title = path;
+  const close = document.createElement("button");
+  close.className = "tab-close";
+  close.title = nativeMenu ? "Close (⌘W)" : "Close";
+  close.setAttribute("aria-label", `Close ${name}`);
+  close.textContent = "×";
+  el.append(close);
+
+  const tab: Tab = {
+    path,
+    name,
+    quality: $<HTMLSelectElement>("#sel-quality").value,
+    settings: viewer.settings(),
+    status: "queued",
+    stage: { text: "Waiting for other files…", frac: 0 },
+    model: null,
+    scene: null,
+    loadMs: 0,
+    tree,
+    treeHost,
+    treeScroll: 0,
+    selNode: null,
+    selMesh: null,
+    el,
+    closed: false,
+  };
+  el.addEventListener("mousedown", (e) => {
+    if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
+  });
+  el.addEventListener("mouseup", (e) => {
+    if (e.button === 1) closeTab(tab);
+  });
+  el.addEventListener("click", () => activate(tab));
+  close.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeTab(tab);
+  });
+  tabs.push(tab);
+  $("#tab-list").append(el);
+  queue.push(tab);
+  renderTabs();
+  return tab;
+}
+
+/** Re-renders tab labels: name, a folder hint when names clash, and a spinner. */
+function renderTabs() {
+  const counts = new Map<string, number>();
+  for (const t of tabs) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
+  for (const t of tabs) {
+    const parts = [];
+    if (t.status !== "ready") {
+      const s = document.createElement("span");
+      s.className = "tab-spinner";
+      parts.push(s);
+    }
+    const name = document.createElement("span");
+    name.className = "tab-name";
+    name.textContent = t.name;
+    parts.push(name);
+    if ((counts.get(t.name) ?? 0) > 1) {
+      const hint = document.createElement("span");
+      hint.className = "tab-hint";
+      hint.textContent = t.path.split(/[\\/]/).slice(-2, -1)[0] ?? "";
+      parts.push(hint);
+    }
+    t.el.replaceChildren(...parts, t.el.querySelector(".tab-close")!);
+    t.el.classList.toggle("active", t === active);
+    t.el.setAttribute("aria-selected", String(t === active));
+  }
+  $("#tabs").hidden = tabs.length === 0;
+}
+
+function activate(tab: Tab | null) {
+  if (active && active !== tab) {
+    active.treeScroll = $("#tree").scrollTop;
+    active.treeHost.hidden = true;
+  }
+  active = tab;
+  viewer.show(tab?.scene ?? null);
+  if (tab) {
+    tab.treeHost.hidden = false;
+    $("#tree").scrollTop = tab.treeScroll;
+    tab.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  $("#tree-empty").hidden = !!tab;
+  $("#empty").hidden = !!tab;
+  syncToolbar();
+  renderSelection(tab?.selNode ?? null, tab?.selMesh ?? null);
+  renderStats();
+  renderTabs();
+  syncLoading();
+  appWindow.setTitle(tab ? `${tab.name} — StepView` : "StepView").catch(() => {});
+}
+
+function closeTab(tab: Tab) {
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  tab.closed = true;
+  tabs.splice(i, 1);
+  const q = queue.indexOf(tab);
+  if (q >= 0) queue.splice(q, 1);
+  tab.el.remove();
+  tab.treeHost.remove();
+  if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
+  else renderTabs();
+  if (tab.scene) viewer.dispose(tab.scene);
+  tab.scene = null;
+  tab.model = null;
+}
+
+/** Moves `by` tabs along, wrapping around. */
+function cycle(by: number) {
+  if (!active || tabs.length < 2) return;
+  const i = tabs.indexOf(active);
+  activate(tabs[(i + by + tabs.length) % tabs.length]);
+}
 
 // ------------------------------------------------------------------ loading
 
-async function chooseFile() {
-  if (loading) return;
+async function chooseFiles() {
   const picked = await open({
-    multiple: false,
+    multiple: true,
     directory: false,
     filters: [
       { name: "STEP", extensions: ["step", "stp", "STEP", "STP"] },
       { name: "All files", extensions: ["*"] },
     ],
   });
-  if (typeof picked === "string") await openPath(picked);
+  if (picked?.length) openPaths(picked);
 }
 
-async function openPath(path: string) {
-  if (loading) return;
-  loading = true;
-  const quality = $<HTMLSelectElement>("#sel-quality").value;
-  const name = path.split(/[\\/]/).pop() ?? path;
-  showLoading(name);
+/** Opens each file in a tab (or finds its tab) and shows the first. */
+function openPaths(paths: string[]) {
+  let first: Tab | null = null;
+  for (const path of paths) {
+    const tab = tabs.find((t) => t.path === path) ?? addTab(path);
+    first ??= tab;
+  }
+  if (first) activate(first);
+  pump();
+}
+
+async function pump() {
+  if (loadingTab) return;
+  while (queue.length) {
+    const tab = queue.shift()!;
+    loadingTab = tab;
+    try {
+      await load(tab);
+    } finally {
+      loadingTab = null;
+    }
+  }
+}
+
+async function load(tab: Tab) {
+  tab.status = "loading";
+  setStage(tab, "Reading file…", 0);
+  renderTabs();
+  syncToolbar();
   const t0 = performance.now();
   try {
-    const buf = await invoke<ArrayBuffer>("open_step", { path, quality });
-    setStage("Uploading to GPU…", 1);
+    const buf = await invoke<ArrayBuffer>("open_step", { path: tab.path, quality: tab.quality });
+    if (tab.closed) return;
+    setStage(tab, "Uploading to GPU…", 1);
     await nextFrame();
+    if (tab.closed) return;
     const decoded = decodeModel(buf);
-    model = decoded;
-    root = viewer.load(decoded);
-    currentPath = path;
-    tree.set(root);
-    viewer.select(null);
-    renderStats(decoded, performance.now() - t0);
-    $("#empty").hidden = true;
-    await appWindow.setTitle(`${name} — StepView`).catch(() => {});
+    const old = tab.scene;
+    const scene = viewer.load(decoded);
+    scene.settings = tab.settings;
+    // A reload (new quality) keeps the camera and settings it had.
+    if (old) scene.view = viewer.viewOf(old);
+    tab.model = decoded;
+    tab.scene = scene;
+    tab.loadMs = performance.now() - t0;
+    tab.selNode = null;
+    tab.selMesh = null;
+    tab.tree.set(scene.root);
+    tab.status = "ready";
+    if (active === tab) activate(tab);
+    else renderTabs();
+    if (old) viewer.dispose(old);
     if (decoded.header.failedShells > 0) {
-      toast(`${decoded.header.failedShells} body(ies) could not be tessellated and are not shown.`);
+      toast(`${tab.name}: ${decoded.header.failedShells} body(ies) could not be tessellated and are not shown.`);
     }
   } catch (err) {
     console.error(err);
-    toast(String(err), true);
+    if (tab.closed) return;
+    toast(`${tab.name}: ${err}`, true);
+    if (tab.scene) {
+      // A failed reload keeps the model it had.
+      tab.status = "ready";
+      renderTabs();
+      if (active === tab) syncLoading();
+    } else {
+      closeTab(tab);
+    }
   } finally {
-    hideLoading();
-    loading = false;
+    if (active === tab) syncToolbar();
   }
 }
 
@@ -78,28 +287,30 @@ const STAGES: Record<string, string> = {
 };
 
 listen<Progress>("load-progress", ({ payload }) => {
+  if (!loadingTab) return;
   if (payload.stage === "meshing") {
     const frac = payload.total ? payload.done / payload.total : 0;
-    setStage(`Tessellating bodies… ${payload.done} / ${payload.total}`, 0.1 + frac * 0.85);
+    setStage(loadingTab, `Tessellating bodies… ${payload.done} / ${payload.total}`, 0.1 + frac * 0.85);
   } else {
     const frac = { reading: 0.02, parsing: 0.04, structure: 0.08, packing: 0.96 }[payload.stage];
-    setStage(STAGES[payload.stage] ?? "Working…", frac);
+    setStage(loadingTab, STAGES[payload.stage] ?? "Working…", frac);
   }
 });
 
-function showLoading(file: string) {
-  $("#loading").hidden = false;
-  $("#loading-file").textContent = file;
-  setStage("Reading file…", 0);
+function setStage(tab: Tab, text: string, frac: number) {
+  tab.stage = { text, frac };
+  if (tab === active) syncLoading();
 }
 
-function setStage(text: string, frac: number) {
-  $("#loading-stage").textContent = text;
-  $("#loading-bar").style.width = `${Math.round(frac * 100)}%`;
-}
-
-function hideLoading() {
-  $("#loading").hidden = true;
+/** The loading card shows while the current tab is queued or loading. */
+function syncLoading() {
+  const tab = active;
+  const show = !!tab && tab.status !== "ready";
+  $("#loading").hidden = !show;
+  if (!show) return;
+  $("#loading-file").textContent = tab.name;
+  $("#loading-stage").textContent = tab.stage.text;
+  $("#loading-bar").style.width = `${Math.round(tab.stage.frac * 100)}%`;
 }
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -109,7 +320,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 const fmt = new Intl.NumberFormat();
 
 function fmtLen(v: number) {
-  const units = model?.header.units ?? "";
+  const units = active?.model?.header.units ?? "";
   const abs = Math.abs(v);
   const digits = abs >= 1000 ? 0 : abs >= 100 ? 1 : abs >= 1 ? 2 : 4;
   return `${v.toFixed(digits)}${units ? " " + units : ""}`;
@@ -135,9 +346,15 @@ function propsTable(rows: [string, string | number | null | undefined][]) {
   return dl;
 }
 
-function renderStats(m: DecodedModel, totalMs: number) {
+function renderStats() {
+  const m = active?.model;
+  const r = root();
+  if (!active || !m || !r) {
+    $("#stats").innerHTML = '<p class="muted">—</p>';
+    return;
+  }
   const h = m.header;
-  const meshes = root ? collectMeshes(root) : [];
+  const meshes = collectMeshes(r);
   const tris = meshes.reduce((s, x) => s + (x.userData as MeshInfo).triangles, 0);
   const failedFaces = h.shells.reduce((s, x) => s + x.failedFaces, 0);
   const faces = h.shells.reduce((s, x) => s + x.faces, 0);
@@ -148,7 +365,7 @@ function renderStats(m: DecodedModel, totalMs: number) {
       ["Created by", h.originatingSystem],
       ["Units", h.units ?? "unknown"],
       ["Size", dims(viewer.box)],
-      ["Parts", root ? countLeaves(root) : 0],
+      ["Parts", countLeaves(r)],
       ["Unique bodies", h.shells.length],
       ["B-rep faces", faces],
       ["Triangles", tris],
@@ -156,7 +373,7 @@ function renderStats(m: DecodedModel, totalMs: number) {
       ["Failed bodies", h.failedShells || null],
       ["Parse", `${fmt.format(h.parseMs)} ms`],
       ["Tessellate", `${fmt.format(h.meshMs)} ms`],
-      ["Total load", `${fmt.format(Math.round(totalMs))} ms`],
+      ["Total load", `${fmt.format(Math.round(active.loadMs))} ms`],
       ["Payload", `${(m.bytes / 1e6).toFixed(2)} MB`],
     ]),
   );
@@ -184,7 +401,7 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
   }
   const path: string[] = [];
   for (let p = node.parent; p; p = p.parent) path.unshift(p.name);
-  const header = model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
+  const header = active?.model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
   const color = header?.color
     ? "#" + new THREE.Color().setRGB(...header.color, THREE.SRGBColorSpace).getHexString()
     : null;
@@ -226,7 +443,11 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
 }
 
 viewer.onSelect = (node, mesh) => {
-  tree.select(node);
+  if (active) {
+    active.selNode = node;
+    active.selMesh = mesh;
+    active.tree.select(node);
+  }
   renderSelection(node, mesh);
 };
 
@@ -234,40 +455,62 @@ viewer.onSelect = (node, mesh) => {
 
 function setVisible(node: SceneNode, visible: boolean) {
   viewer.setNodeVisible(node, visible);
-  tree.refresh();
+  active?.tree.refresh();
 }
 
 function isolate(node: SceneNode) {
-  if (!root) return;
-  viewer.setNodeVisible(root, false);
+  const r = root();
+  if (!r) return;
+  viewer.setNodeVisible(r, false);
   viewer.setNodeVisible(node, true);
-  tree.refresh();
+  active?.tree.refresh();
   viewer.fit(undefined, true, collectMeshes(node));
 }
 
 function showAll() {
-  if (!root) return;
-  viewer.showAll(root);
-  tree.refresh();
+  const r = root();
+  if (!r) return;
+  viewer.showAll(r);
+  active?.tree.refresh();
 }
-
-tree.onSelect = (n) => viewer.select(n);
-tree.onToggle = (n, v) => setVisible(n, v);
-tree.onFocus = (n) => viewer.fit(undefined, true, collectMeshes(n));
-tree.onIsolate = (n) => isolate(n);
 
 // ----------------------------------------------------------------- toolbar
 
-$("#btn-open").addEventListener("click", chooseFile);
+$("#btn-open").addEventListener("click", chooseFiles);
+$("#tab-add").addEventListener("click", chooseFiles);
 $("#link-open").addEventListener("click", (e) => {
   e.preventDefault();
-  chooseFile();
+  chooseFiles();
 });
 $("#btn-fit").addEventListener("click", () => viewer.fit());
 $("#btn-showall").addEventListener("click", showAll);
-$("#sel-quality").addEventListener("change", () => {
-  if (currentPath) openPath(currentPath);
+$<HTMLSelectElement>("#sel-quality").addEventListener("change", (e) => {
+  const quality = (e.target as HTMLSelectElement).value;
+  if (!active || active.quality === quality) return;
+  active.quality = quality;
+  if (active.status === "ready" && !queue.includes(active)) {
+    queue.push(active);
+    active.status = "queued";
+    active.stage = { text: "Waiting for other files…", frac: 0 };
+    renderTabs();
+    syncLoading();
+    pump();
+  }
 });
+
+/** Makes the toolbar show the current tab's display settings. */
+function syncToolbar() {
+  $$("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === viewer.mode));
+  toggle("#btn-ortho", viewer.isOrtho);
+  toggle("#btn-section", viewer.clipOn);
+  $("#section-bar").hidden = !viewer.clipOn;
+  $$("[data-axis]").forEach((b) => b.classList.toggle("active", b.dataset.axis === viewer.clipAxis));
+  $<HTMLInputElement>("#section-pos").value = String(Math.round(viewer.clipPos * 1000));
+  const sel = $<HTMLSelectElement>("#sel-quality");
+  if (active) sel.value = active.quality;
+  // Quality changes reload the current file, so wait until it has loaded.
+  sel.disabled = !!active && active.status === "loading";
+}
 
 function setMode(mode: DisplayMode) {
   viewer.setMode(mode);
@@ -309,9 +552,34 @@ window.addEventListener("keydown", (e) => {
   const target = e.target as HTMLElement;
   if (target.tagName === "INPUT" || target.tagName === "SELECT") return;
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && e.key.toLowerCase() === "o") {
+  const key = e.key.toLowerCase();
+
+  // Tabs: ⌃Tab / ⌃⇧Tab, ⌘⇧] / ⌘⇧[, ⌘1–⌘8, ⌘9 for the last one.
+  if (e.ctrlKey && e.key === "Tab") {
     e.preventDefault();
-    chooseFile();
+    cycle(e.shiftKey ? -1 : 1);
+    return;
+  }
+  if (mod && e.shiftKey && (e.code === "BracketRight" || e.code === "BracketLeft")) {
+    e.preventDefault();
+    cycle(e.code === "BracketRight" ? 1 : -1);
+    return;
+  }
+  if (mod && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
+    e.preventDefault();
+    const n = Number(e.code.slice(5));
+    const tab = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1];
+    if (tab) activate(tab);
+    return;
+  }
+  if (!nativeMenu && mod && !e.shiftKey && key === "o") {
+    e.preventDefault();
+    chooseFiles();
+    return;
+  }
+  if (!nativeMenu && mod && !e.shiftKey && key === "w") {
+    e.preventDefault();
+    if (active) closeTab(active);
     return;
   }
   if (mod || e.altKey) return;
@@ -364,6 +632,11 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+listen<string>("menu", ({ payload }) => {
+  if (payload === "open") chooseFiles();
+  else if (payload === "close-tab" && active) closeTab(active);
+});
+
 // ------------------------------------------------------------- drag & drop
 
 const isStep = (p: string) => /\.(step|stp)$/i.test(p);
@@ -374,9 +647,17 @@ appWindow.onDragDropEvent(({ payload }) => {
     drop.hidden = false;
   } else if (payload.type === "drop") {
     drop.hidden = true;
-    const file = payload.paths.find(isStep);
-    if (file) openPath(file);
-    else if (payload.paths.length) toast("That doesn't look like a STEP file (.step / .stp).", true);
+    const files = payload.paths.filter(isStep);
+    if (files.length) openPaths(files);
+    if (files.length < payload.paths.length) {
+      const skipped = payload.paths.length - files.length;
+      toast(
+        files.length
+          ? `Skipped ${skipped} file(s) that aren't STEP (.step / .stp).`
+          : "That doesn't look like a STEP file (.step / .stp).",
+        !files.length,
+      );
+    }
   } else {
     drop.hidden = true;
   }
@@ -398,8 +679,8 @@ $("#toast").addEventListener("click", () => ($("#toast").hidden = true));
 // --------------------------------------------------------- files from the OS
 
 async function openPending() {
-  const p = await invoke<string | null>("take_pending_file");
-  if (p) await openPath(p);
+  const paths = await invoke<string[]>("take_pending_files");
+  if (paths.length) openPaths(paths);
 }
 listen("open-file", openPending);
 openPending();

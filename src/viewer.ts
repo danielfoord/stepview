@@ -25,6 +25,37 @@ export type DisplayMode = "shaded-edges" | "shaded" | "edges" | "xray";
 export type ViewName = "iso" | "front" | "back" | "top" | "bottom" | "left" | "right";
 export type Axis = "x" | "y" | "z";
 
+/** Display settings that are kept per scene. */
+export interface DisplaySettings {
+  mode: DisplayMode;
+  ortho: boolean;
+  clip: { on: boolean; axis: Axis; flip: boolean; pos: number };
+}
+
+/** How a scene was last shown, restored when it is shown again. */
+export interface ViewState extends DisplaySettings {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+  orthoHeight: number;
+  orthoZoom: number;
+}
+
+/** One loaded model: its GPU resources, selection and saved view. */
+export class ModelScene {
+  readonly group = new THREE.Group();
+  readonly materials = new Map<string, THREE.MeshStandardMaterial>();
+  readonly highlight = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  readonly geometries: THREE.BufferGeometry[] = [];
+  readonly meshes: THREE.Mesh[] = [];
+  readonly selected = new Set<THREE.Mesh>();
+  readonly box = new THREE.Box3();
+  root: SceneNode | null = null;
+  /** Settings for the first time it is shown, with an isometric view. */
+  settings: DisplaySettings | null = null;
+  /** The view to restore when shown; set when the scene is hidden. */
+  view: ViewState | null = null;
+}
+
 const DEFAULT_COLOR = new THREE.Color(0.72, 0.74, 0.78);
 const SELECT_COLOR = new THREE.Color("#ffb020");
 const EDGE_COLOR = new THREE.Color("#10141b");
@@ -37,16 +68,14 @@ export class Viewer {
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   readonly controls: OrbitControls;
 
-  private modelRoot = new THREE.Group();
+  /** Shown when no model is: empty, never disposed. */
+  private readonly none = new ModelScene();
+  private active = this.none;
   private grid: THREE.GridHelper | null = null;
-  private materials = new Map<string, THREE.MeshStandardMaterial>();
-  private highlight = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private edgeMaterial: THREE.LineBasicMaterial;
-  private geometries: THREE.BufferGeometry[] = [];
-  private meshes: THREE.Mesh[] = [];
-  private selected = new Set<THREE.Mesh>();
   private raycaster = new THREE.Raycaster();
-  private modelBox = new THREE.Box3();
+  /** Bumped to cancel a running camera animation. */
+  private animation = 0;
   private clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
   private clipping = false;
   private needsRender = true;
@@ -87,7 +116,7 @@ export class Viewer {
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 0.9));
     this.scene.add(this.headlight);
     this.scene.add(this.headlight.target);
-    this.scene.add(this.modelRoot);
+    this.scene.add(this.active.group);
 
     this.edgeMaterial = new THREE.LineBasicMaterial({
       color: EDGE_COLOR,
@@ -117,9 +146,21 @@ export class Viewer {
 
   // ------------------------------------------------------------------ model
 
-  /** Replaces the scene contents; returns the root of the product tree. */
-  load(model: DecodedModel): SceneNode {
-    this.clear();
+  private get meshes() {
+    return this.active.meshes;
+  }
+
+  private get selected() {
+    return this.active.selected;
+  }
+
+  private get modelBox() {
+    return this.active.box;
+  }
+
+  /** Builds the GPU resources for a model; `show` displays it. */
+  load(model: DecodedModel): ModelScene {
+    const scene = new ModelScene();
     const shellGeo = model.shells.map((s) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
@@ -128,12 +169,12 @@ export class Viewer {
       g.setIndex(new THREE.BufferAttribute(s.indices, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
-      this.geometries.push(g);
+      scene.geometries.push(g);
       let edges: THREE.BufferGeometry | null = null;
       if (s.edges.length) {
         edges = new THREE.BufferGeometry();
         edges.setAttribute("position", new THREE.BufferAttribute(s.edges, 3));
-        this.geometries.push(edges);
+        scene.geometries.push(edges);
       }
       return { g, edges, header: s.header, triangles: s.indices.length / 3 };
     });
@@ -144,7 +185,7 @@ export class Viewer {
       const makeMesh = (inst: TreeData["instances"][number], owner: SceneNode) => {
         const sg = shellGeo[inst.shell];
         if (!sg) return;
-        const mat = this.material(sg.header.color, !!model.shells[inst.shell].colors);
+        const mat = this.material(scene, sg.header.color, !!model.shells[inst.shell].colors);
         const mesh = new THREE.Mesh(sg.g, mat);
         mesh.matrixAutoUpdate = false;
         mesh.matrix.fromArray(inst.matrix);
@@ -162,8 +203,8 @@ export class Viewer {
           failedFaces: sg.header.failedFaces,
         };
         mesh.userData = info;
-        this.modelRoot.add(mesh);
-        this.meshes.push(mesh);
+        scene.group.add(mesh);
+        scene.meshes.push(mesh);
         owner.meshes.push(mesh);
       };
 
@@ -180,52 +221,120 @@ export class Viewer {
       for (const c of t.children) node.children.push(build(c, node));
       return node;
     };
-    const root = build(model.header.tree, null);
+    scene.root = build(model.header.tree, null);
 
-    this.modelRoot.updateMatrixWorld(true);
+    scene.group.updateMatrixWorld(true);
     // Union of per-mesh boxes, skipping any that aren't finite, so one bad
     // body can't turn the camera maths into NaN.
-    this.modelBox.makeEmpty();
-    for (const m of this.meshes) {
+    for (const m of scene.meshes) {
       const b = m.geometry.boundingBox?.clone().applyMatrix4(m.matrixWorld);
       if (b && !b.isEmpty() && [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].every(Number.isFinite)) {
-        this.modelBox.union(b);
+        scene.box.union(b);
       }
     }
+    return scene;
+  }
+
+  /**
+   * Shows `next` (or nothing) in place of the current scene. The outgoing scene
+   * keeps its view. A scene shown for the first time gets its `settings` (or
+   * keeps the current ones) and an isometric view.
+   */
+  show(next: ModelScene | null) {
+    const to = next ?? this.none;
+    const from = this.active;
+    if (to === from) return;
+    this.animation++;
+    if (from !== this.none) {
+      // Apply any leftover damping motion before saving the camera.
+      this.controls.enableDamping = false;
+      this.controls.update();
+      this.controls.enableDamping = true;
+      from.view = this.saveView();
+    }
+    this.scene.remove(from.group);
+    this.active = to;
+    this.scene.add(to.group);
+    if (to.view) this.restoreView(to.view);
+    else if (to.settings) this.applySettings(to.settings);
     this.applyMode();
     this.updateGrid();
     this.setClip(this.clipping, this.clipAxis, this.clipFlip, this.clipPos);
-    this.setView("iso", false);
+    if (!to.view && to !== this.none) this.setView("iso", false);
     this.requestRender();
-    return root;
   }
 
-  clear() {
-    for (const m of this.meshes) m.removeFromParent();
-    for (const g of this.geometries) g.dispose();
-    for (const m of this.materials.values()) m.dispose();
-    for (const m of this.highlight.values()) m.dispose();
-    this.meshes = [];
-    this.geometries = [];
-    this.materials.clear();
-    this.highlight.clear();
-    this.selected.clear();
-    this.modelBox.makeEmpty();
-    this.requestRender();
+  /** Frees a scene's GPU resources. It must not be shown again. */
+  dispose(scene: ModelScene) {
+    if (scene === this.none) return;
+    if (scene === this.active) this.show(null);
+    for (const g of scene.geometries) g.dispose();
+    for (const m of scene.materials.values()) m.dispose();
+    for (const m of scene.highlight.values()) m.dispose();
+    scene.group.clear();
+    scene.meshes.length = 0;
+    scene.geometries.length = 0;
+    scene.materials.clear();
+    scene.highlight.clear();
+    scene.selected.clear();
+  }
+
+  /** The current display settings, for a scene to start with. */
+  settings(): DisplaySettings {
+    return {
+      mode: this.mode,
+      ortho: this.isOrtho,
+      clip: { on: this.clipping, axis: this.clipAxis, flip: this.clipFlip, pos: this.clipPos },
+    };
+  }
+
+  /** The view a scene is shown with now (if shown) or will be restored to. */
+  viewOf(scene: ModelScene): ViewState | null {
+    return scene === this.active && scene !== this.none ? this.saveView() : scene.view;
+  }
+
+  private saveView(): ViewState {
+    return {
+      ...this.settings(),
+      position: this.camera.position.clone(),
+      target: this.controls.target.clone(),
+      orthoHeight: this.ortho.userData.height ?? 2,
+      orthoZoom: this.ortho.zoom,
+    };
+  }
+
+  private applySettings(s: DisplaySettings) {
+    this.mode = s.mode;
+    this.camera = s.ortho ? this.ortho : this.persp;
+    this.controls.object = this.camera;
+    this.clipping = s.clip.on;
+    this.clipAxis = s.clip.axis;
+    this.clipFlip = s.clip.flip;
+    this.clipPos = s.clip.pos;
+  }
+
+  private restoreView(v: ViewState) {
+    this.applySettings(v);
+    this.camera.position.copy(v.position);
+    this.controls.target.copy(v.target);
+    this.ortho.userData.height = v.orthoHeight;
+    this.ortho.zoom = v.orthoZoom;
+    this.resize();
+    this.controls.update();
   }
 
   get hasModel() {
-    return this.meshes.length > 0;
+    return this.active !== this.none;
   }
 
   get box() {
     return this.modelBox.clone();
   }
 
-  private material(color: [number, number, number] | null, vertexColors: boolean) {
+  private material(scene: ModelScene, color: [number, number, number] | null, vertexColors: boolean) {
     const c = color ? new THREE.Color().setRGB(color[0], color[1], color[2], THREE.SRGBColorSpace) : DEFAULT_COLOR;
     const key = `${c.getHexString()}|${vertexColors}`;
-    let m = this.materials.get(key);
+    let m = scene.materials.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
         color: vertexColors ? 0xffffff : c,
@@ -237,19 +346,19 @@ export class Viewer {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
-      this.materials.set(key, m);
+      scene.materials.set(key, m);
     }
     return m;
   }
 
   private highlightOf(base: THREE.Material) {
-    let h = this.highlight.get(base);
+    let h = this.active.highlight.get(base);
     if (!h) {
       h = (base as THREE.MeshStandardMaterial).clone();
       h.emissive = SELECT_COLOR.clone();
       h.emissiveIntensity = 0.45;
       h.color = h.vertexColors ? new THREE.Color(0xffffff) : h.color.clone().lerp(SELECT_COLOR, 0.35);
-      this.highlight.set(base, h);
+      this.active.highlight.set(base, h);
     }
     return h;
   }
@@ -262,7 +371,7 @@ export class Viewer {
   }
 
   private allMaterials() {
-    return [...this.materials.values(), ...this.highlight.values()];
+    return [...this.active.materials.values(), ...this.active.highlight.values()];
   }
 
   private applyMode() {
@@ -292,7 +401,7 @@ export class Viewer {
 
   private baseOf(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
     const m = mesh.material as THREE.MeshStandardMaterial;
-    for (const [base, h] of this.highlight) if (h === m) return base as THREE.MeshStandardMaterial;
+    for (const [base, h] of this.active.highlight) if (h === m) return base as THREE.MeshStandardMaterial;
     return m;
   }
 
@@ -332,6 +441,10 @@ export class Viewer {
   }
 
   // -------------------------------------------------------------- section
+
+  get clipOn() {
+    return this.clipping;
+  }
 
   clipAxis: Axis = "x";
   clipFlip = false;
@@ -446,9 +559,11 @@ export class Viewer {
       this.controls.update();
     };
 
+    const token = ++this.animation;
     if (!animate || startPos.distanceTo(endPos) < 1e-9) return apply(1);
     const t0 = performance.now();
     const step = () => {
+      if (token !== this.animation) return;
       const k = Math.min(1, (performance.now() - t0) / 380);
       apply(k);
       if (k < 1) requestAnimationFrame(step);

@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// A file the OS asked us to open; the frontend takes it when it is ready.
-struct PendingOpen(Mutex<Option<String>>);
+/// Files the OS asked us to open; the frontend takes them when it is ready.
+struct PendingOpen(Mutex<Vec<String>>);
 
 fn is_step(p: &Path) -> bool {
     matches!(
@@ -38,39 +38,124 @@ async fn open_step(app: AppHandle, path: String, quality: Option<String>) -> Res
     Ok(Response::new(bytes))
 }
 
-/// Takes the file queued by the command line or "Open With…", if any.
+/// Takes the files queued by the command line or "Open With…", oldest first.
 #[tauri::command]
-fn take_pending_file(pending: State<'_, PendingOpen>) -> Option<String> {
-    pending.0.lock().unwrap().take()
+fn take_pending_files(pending: State<'_, PendingOpen>) -> Vec<String> {
+    std::mem::take(&mut *pending.0.lock().unwrap())
 }
 
-fn cli_file() -> Option<String> {
+fn cli_files() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(PathBuf::from)
-        .find(|p| is_step(p) && p.is_file())
+        .filter(|p| is_step(p) && p.is_file())
         .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// The standard macOS menu, except that ⌘W closes the current tab (handled by the
+/// frontend) instead of the window, which moves to ⇧⌘W.
+#[cfg(target_os = "macos")]
+fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
+
+    let name = app.package_info().name.clone();
+    let about = tauri::menu::AboutMetadata {
+        name: Some(name.clone()),
+        version: Some(app.package_info().version.to_string()),
+        ..Default::default()
+    };
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                name,
+                true,
+                &[
+                    &P::about(app, None, Some(about))?,
+                    &P::separator(app)?,
+                    &P::services(app, None)?,
+                    &P::separator(app)?,
+                    &P::hide(app, None)?,
+                    &P::hide_others(app, None)?,
+                    &P::separator(app)?,
+                    &P::quit(app, None)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "File",
+                true,
+                &[
+                    &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
+                    &P::separator(app)?,
+                    &MenuItem::with_id(app, "close-tab", "Close Tab", true, Some("CmdOrCtrl+W"))?,
+                    &MenuItem::with_id(app, "close-window", "Close Window", true, Some("Shift+CmdOrCtrl+W"))?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "Edit",
+                true,
+                &[
+                    &P::undo(app, None)?,
+                    &P::redo(app, None)?,
+                    &P::separator(app)?,
+                    &P::cut(app, None)?,
+                    &P::copy(app, None)?,
+                    &P::paste(app, None)?,
+                    &P::select_all(app, None)?,
+                ],
+            )?,
+            &Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?,
+            &Submenu::with_id_and_items(
+                app,
+                WINDOW_SUBMENU_ID,
+                "Window",
+                true,
+                &[&P::minimize(app, None)?, &P::maximize(app, None)?],
+            )?,
+            &Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[])?,
+        ],
+    )
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(PendingOpen(Mutex::new(cli_file())))
-        .invoke_handler(tauri::generate_handler![open_step, take_pending_file])
+        .manage(PendingOpen(Mutex::new(cli_files())))
+        .invoke_handler(tauri::generate_handler![open_step, take_pending_files]);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
+        "open" | "close-tab" => {
+            let _ = app.emit("menu", event.id().0.as_str());
+        }
+        "close-window" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.close();
+            }
+        }
+        _ => {}
+    });
+
+    let app = builder
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|_handle, _event| {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = &_event {
-            let path = urls
+            let paths: Vec<String> = urls
                 .iter()
                 .filter_map(|u| u.to_file_path().ok())
-                .find(|p| is_step(p))
-                .map(|p| p.to_string_lossy().into_owned());
-            if let Some(path) = path {
-                *_handle.state::<PendingOpen>().0.lock().unwrap() = Some(path);
+                .filter(|p| is_step(p))
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            if !paths.is_empty() {
+                _handle.state::<PendingOpen>().0.lock().unwrap().extend(paths);
                 let _ = _handle.emit("open-file", ());
             }
         }
