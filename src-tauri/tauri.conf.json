@@ -29,6 +29,10 @@
     "targets": "all",
     "category": "Graphics and Design",
     "shortDescription": "STEP CAD file viewer",
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

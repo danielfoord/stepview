@@ -38,9 +38,29 @@ devbox run test            # tsc + Rust unit tests
 devbox run inspect model.step
 ```
 
-On macOS the init hook switches C compilation and linking to Xcode's toolchain and
-SDK (needs the Xcode command line tools), so binaries don't link Nix store libraries
-and the bundled app runs on other Macs.
+On macOS every devbox script sources `scripts/xcode-env.sh`, which switches C compilation
+and linking to Xcode's toolchain and SDK (needs the Xcode command line tools), so binaries
+don't link Nix store libraries and the bundled app runs on other Macs. `devbox run build`
+then runs `scripts/check-macos-links.sh`, which fails if the binary links anything outside
+the system. Use `devbox run build`, not a bare `npm run tauri build` inside `devbox shell`.
+
+## macOS package
+
+`devbox run build` writes:
+
+- `src-tauri/target/release/bundle/macos/StepView.app`
+- `src-tauri/target/release/bundle/dmg/StepView_<version>_aarch64.dmg`
+
+The DMG step drives Finder via AppleScript to lay out its window, so the first build asks
+to let your terminal control Finder (System Settings → Privacy & Security → Automation).
+`CI=true devbox run build` skips that layout step; the DMG still holds the app and an
+Applications link.
+
+The app is ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), not notarized. On
+another Mac, the first launch is blocked by Gatekeeper: open it from Finder with
+right-click → Open, or allow it under System Settings → Privacy & Security. For a build
+that opens with no warning, sign with a Developer ID certificate and notarize (see
+Tauri's macOS signing guide).
 
 Keyboard: `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `X` X-ray,
 `S` section, `P` ortho, `G` grid, `H` hide selected, `⇧H` show all, `I` isolate,
