@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { DecodedModel, TreeData } from "./model";
+import { ViewCube } from "./view-cube";
 
 /** A node of the product tree as shown in the UI. Leaves own meshes. */
 export interface SceneNode {
@@ -82,10 +83,7 @@ export class Viewer {
   private needsRender = true;
   private headlight = new THREE.DirectionalLight(0xffffff, 1.6);
 
-  // Axis triad overlay
-  private triadScene = new THREE.Scene();
-  private triadCamera = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
-  private triad = new THREE.Group();
+  private cube = new ViewCube();
 
   mode: DisplayMode = "shaded-edges";
   showGrid = true;
@@ -144,7 +142,6 @@ export class Viewer {
     };
     this.controls.addEventListener("change", () => this.requestRender());
 
-    this.buildTriad();
     this.attachPicking();
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -254,10 +251,7 @@ export class Viewer {
     if (to === from) return;
     this.animation++;
     if (from !== this.none) {
-      // Apply any leftover damping motion before saving the camera.
-      this.controls.enableDamping = false;
-      this.controls.update();
-      this.controls.enableDamping = true;
+      this.stopGliding();
       from.view = this.saveView();
     }
     this.scene.remove(from.group);
@@ -530,6 +524,16 @@ export class Viewer {
     this.fit(dirs[view].normalize(), animate);
   }
 
+  /** Turns to look from `dir`, keeping the target and the zoom. */
+  lookFrom(dir: THREE.Vector3, animate = true) {
+    const d = dir.clone();
+    // Straight up or down has no "up" direction: lean a hair to the front.
+    if (!d.x && !d.y) d.y = -1e-4;
+    const target = this.controls.target.clone();
+    const dist = this.camera.position.distanceTo(target);
+    this.moveTo(target, target.clone().addScaledVector(d.normalize(), dist), this.ortho.zoom, animate);
+  }
+
   /** Frames the given meshes (default: everything visible). */
   fit(direction?: THREE.Vector3, animate = true, meshes?: THREE.Mesh[]) {
     const box = new THREE.Box3();
@@ -554,6 +558,18 @@ export class Viewer {
     const endTarget = sphere.center.clone();
     const endPos = endTarget.clone().addScaledVector(dir, dist);
     this.ortho.userData.height = 2 * r * 1.15 * (aspect < 1 ? 1 / aspect : 1);
+    this.moveTo(endTarget, endPos, 1, animate);
+  }
+
+  /** Applies what is left of a drag's damped motion at once. */
+  private stopGliding() {
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
+  }
+
+  private moveTo(endTarget: THREE.Vector3, endPos: THREE.Vector3, endZoom: number, animate: boolean) {
+    this.stopGliding(); // or it would turn the camera away from the new view
     const startTarget = this.controls.target.clone();
     const startPos = this.camera.position.clone();
     const startZoom = this.ortho.zoom;
@@ -567,7 +583,7 @@ export class Viewer {
       const len = THREE.MathUtils.lerp(s0.length(), s1.length(), e);
       const d = s0.normalize().lerp(s1.normalize(), e).normalize();
       this.camera.position.copy(this.controls.target).addScaledVector(d, len);
-      this.ortho.zoom = THREE.MathUtils.lerp(startZoom, 1, e);
+      this.ortho.zoom = THREE.MathUtils.lerp(startZoom, endZoom, e);
       this.resize();
       this.controls.update();
     };
@@ -634,16 +650,33 @@ export class Viewer {
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
       if (moved > 4) return;
+      const region = this.cubeRegion(e.clientX, e.clientY);
+      if (region) return this.lookFrom(region);
       if (this.onClick) return this.onClick(e.clientX, e.clientY);
       const hit = this.pick(e.clientX, e.clientY);
       if (hit) this.select((hit.userData as MeshInfo).node, hit);
       else this.select(null);
     });
+    // Not while dragging, which turns the model (also when it starts on the cube).
+    el.addEventListener("pointermove", (e) => this.hoverCube(e.buttons ? null : this.cubeRegion(e.clientX, e.clientY)));
+    el.addEventListener("pointerleave", () => this.hoverCube(null));
     el.addEventListener("dblclick", (e) => {
-      if (this.onClick) return;
+      if (this.onClick || this.cubeRegion(e.clientX, e.clientY)) return;
       const hit = this.pick(e.clientX, e.clientY);
       if (hit) this.fit(undefined, true, [hit]);
     });
+  }
+
+  /** The view cube's region under a page position, if any. */
+  private cubeRegion(x: number, y: number) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return this.cube.regionAt(x - rect.left, y - rect.top, rect.width, this.camera.quaternion);
+  }
+
+  private hoverCube(region: THREE.Vector3 | null) {
+    if (!this.cube.hover(region)) return;
+    this.renderer.domElement.style.cursor = region ? "pointer" : "";
+    this.requestRender();
   }
 
   private pick(x: number, y: number): THREE.Mesh | null {
@@ -652,6 +685,7 @@ export class Viewer {
 
   /** The nearest visible, uncut surface under a page position. */
   hit(x: number, y: number): THREE.Intersection | null {
+    if (this.cubeRegion(x, y)) return null; // the view cube is in front
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
@@ -739,55 +773,8 @@ export class Viewer {
     renderer.clear();
     renderer.render(this.scene, this.camera);
 
-    // Axis triad in the bottom-left corner.
-    const s = 128;
-    this.triad.quaternion.copy(this.camera.quaternion).invert();
-    renderer.clearDepth();
-    renderer.setScissorTest(true);
-    renderer.setScissor(0, 0, s, s);
-    renderer.setViewport(0, 0, s, s);
-    renderer.render(this.triadScene, this.triadCamera);
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, w, h);
+    this.cube.render(renderer, w, h, this.camera.quaternion);
     this.onFrame();
-  }
-
-  private buildTriad() {
-    const axes: [THREE.Vector3, string, string][] = [
-      [new THREE.Vector3(1, 0, 0), "#ef5350", "X"],
-      [new THREE.Vector3(0, 1, 0), "#66bb6a", "Y"],
-      [new THREE.Vector3(0, 0, 1), "#42a5f5", "Z"],
-    ];
-    for (const [dir, color, label] of axes) {
-      const mat = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 12), mat);
-      shaft.position.copy(dir.clone().multiplyScalar(0.45));
-      shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.25, 16), mat);
-      tip.position.copy(dir.clone().multiplyScalar(1.0));
-      tip.quaternion.copy(shaft.quaternion);
-      this.triad.add(shaft, tip);
-
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 64;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = color;
-      ctx.font = "bold 44px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, 32, 34);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, toneMapped: false, depthTest: false }));
-      sprite.position.copy(dir.clone().multiplyScalar(1.35));
-      sprite.scale.setScalar(0.45);
-      this.triad.add(sprite);
-    }
-    this.triad.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0xcfd6e2 })));
-    this.triadScene.add(this.triad);
-    this.triadCamera.position.set(0, 0, 5);
-    this.triadCamera.up.set(0, 1, 0);
-    this.triadCamera.lookAt(0, 0, 0);
   }
 }
 
