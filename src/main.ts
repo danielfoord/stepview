@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
+import { composeImage, imageName, saveImage } from "./export-image";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
@@ -514,6 +515,7 @@ function syncToolbar() {
   $("#section-bar").hidden = !viewer.clipOn;
   $$("[data-axis]").forEach((b) => b.classList.toggle("active", b.dataset.axis === viewer.clipAxis));
   $<HTMLInputElement>("#section-pos").value = String(Math.round(viewer.clipPos * 1000));
+  $<HTMLButtonElement>("#btn-export").disabled = !active?.scene;
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
   // Quality changes reload the current file, so wait until it has loaded.
@@ -584,9 +586,42 @@ function setMeasure(on: boolean) {
 $("#btn-measure").addEventListener("click", () => setMeasure(!measureTool.on));
 $("#measure-clear").addEventListener("click", () => measureTool.clear());
 
+// ------------------------------------------------------------ export image
+
+const exportDialog = $<HTMLDialogElement>("#export");
+const exportGrid = $<HTMLInputElement>("#export-grid");
+
+function showExport() {
+  if (!active?.scene || exportDialog.open) return;
+  const { x, y } = viewer.size;
+  for (const o of $<HTMLSelectElement>("#export-scale").options) {
+    const s = Number(o.value);
+    o.textContent = `${s}× (${Math.floor(x * s)} × ${Math.floor(y * s)} pixels)`;
+  }
+  exportGrid.checked = viewer.showGrid;
+  exportDialog.showModal();
+}
+
+async function exportImage() {
+  if (!active) return;
+  const name = imageName(active.name);
+  try {
+    const model = viewer.snapshot(Number($<HTMLSelectElement>("#export-scale").value), exportGrid.checked && viewer.showGrid);
+    const png = await composeImage(model, measureTool.overlay, $<HTMLInputElement>("#export-transparent").checked);
+    const path = await saveImage(png, name);
+    if (path) toast(`Saved ${path}`);
+  } catch (e) {
+    toast(`Could not export the image: ${e instanceof Error ? e.message : e}`, true);
+  }
+}
+$("#btn-export").addEventListener("click", showExport);
+$("#export-cancel").addEventListener("click", () => exportDialog.close());
+$("#export-form").addEventListener("submit", exportImage);
+
 // ---------------------------------------------------------------- keyboard
 
 window.addEventListener("keydown", (e) => {
+  if (exportDialog.open) return;
   const target = e.target as HTMLElement;
   if (target.tagName === "INPUT" || target.tagName === "SELECT") return;
   const mod = e.metaKey || e.ctrlKey;
@@ -618,6 +653,11 @@ window.addEventListener("keydown", (e) => {
   if (!nativeMenu && mod && !e.shiftKey && key === "w") {
     e.preventDefault();
     if (active) closeTab(active);
+    return;
+  }
+  if (!nativeMenu && mod && e.shiftKey && key === "s") {
+    e.preventDefault();
+    showExport();
     return;
   }
   if (mod || e.altKey) return;
@@ -676,7 +716,9 @@ window.addEventListener("keydown", (e) => {
 });
 
 listen<string>("menu", ({ payload }) => {
+  if (exportDialog.open) return;
   if (payload === "open") chooseFiles();
+  else if (payload === "export-image") showExport();
   else if (payload === "close-tab" && active) closeTab(active);
 });
 

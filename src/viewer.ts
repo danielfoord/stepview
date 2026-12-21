@@ -744,7 +744,44 @@ export class Viewer {
     this.controls.update();
     if (!this.needsRender) return;
     this.needsRender = false;
+    this.aim();
+    this.draw();
+  }
 
+  /** The model as shown now, without the background or the orientation marker. */
+  snapshot(scale: number, grid: boolean): HTMLCanvasElement {
+    const { renderer, scene, camera } = this;
+    const size = renderer.getSize(new THREE.Vector2());
+    const ratio = renderer.getPixelRatio();
+    const gridShown = this.grid?.visible;
+    const out = document.createElement("canvas");
+    this.controls.update();
+    this.aim();
+    try {
+      if (this.grid) this.grid.visible = grid;
+      renderer.setPixelRatio(scale);
+      renderer.setViewport(0, 0, size.x, size.y);
+      renderer.clear();
+      renderer.render(scene, camera);
+      out.width = renderer.domElement.width;
+      out.height = renderer.domElement.height;
+      // Before the browser next paints, which discards what was drawn.
+      out.getContext("2d")!.drawImage(renderer.domElement, 0, 0);
+    } finally {
+      if (this.grid) this.grid.visible = gridShown ?? true;
+      renderer.setPixelRatio(ratio);
+      this.draw();
+    }
+    return out;
+  }
+
+  /** The viewport's size in CSS pixels. */
+  get size() {
+    return this.renderer.getSize(new THREE.Vector2());
+  }
+
+  /** Sets the depth range and the headlight for the current camera. */
+  private aim() {
     // Keep the depth range tight around the model for precision.
     const r = this.modelBox.isEmpty() ? 1 : this.modelBox.getBoundingSphere(new THREE.Sphere()).radius;
     const dist = this.camera.position.distanceTo(this.controls.target);
@@ -762,7 +799,9 @@ export class Viewer {
     const offset = new THREE.Vector3(-0.3, 0.4, 0).applyQuaternion(this.camera.quaternion);
     this.headlight.position.copy(this.camera.position).add(offset.multiplyScalar(dist));
     this.headlight.target.position.copy(this.controls.target);
+  }
 
+  private draw() {
     const { renderer } = this;
     // Viewport/scissor take CSS pixels (the renderer applies the pixel ratio).
     const size = renderer.getSize(new THREE.Vector2());

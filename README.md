@@ -27,6 +27,10 @@ between them. The pointer snaps to corners and edges.
   distance between the clicks. Faces and edges at an angle also give the angle.
 - Each tab keeps its own measurement. `Esc` clears it, and again leaves the tool.
 
+**Export Image** (`⇧⌘S`, or the camera button) saves the view as a PNG at 1× or 2× the
+viewport's size, optionally with a transparent background or without the grid. A
+measurement that is showing is included.
+
 **View cube** (top right): click a face, edge or corner to look from there, keeping the zoom.
 It turns with the model and shows the X, Y and Z axes.
 
@@ -110,6 +114,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
+| `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialog and writing |
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |

@@ -1,3 +1,4 @@
+mod export;
 pub mod step;
 pub mod stl;
 
@@ -106,6 +107,8 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                 &[
                     &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
                     &P::separator(app)?,
+                    &MenuItem::with_id(app, "export-image", "Export Image…", true, Some("Shift+CmdOrCtrl+S"))?,
+                    &P::separator(app)?,
                     &MenuItem::with_id(app, "close-tab", "Close Tab", true, Some("CmdOrCtrl+W"))?,
                     &MenuItem::with_id(app, "close-window", "Close Window", true, Some("Shift+CmdOrCtrl+W"))?,
                 ],
@@ -142,11 +145,11 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(PendingOpen(Mutex::new(cli_files())))
-        .invoke_handler(tauri::generate_handler![open_model, take_pending_files]);
+        .invoke_handler(tauri::generate_handler![open_model, take_pending_files, export::export_image]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "close-tab" => {
+        "open" | "export-image" | "close-tab" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {

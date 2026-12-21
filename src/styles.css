@@ -97,13 +97,17 @@ button.toggle.on,
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
   flex-wrap: wrap;
   min-height: 46px;
   padding: 6px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
+}
+/* Tight enough for one row at the default window width. */
+.toolbar button {
+  padding: 0 8px;
 }
 .brand {
   display: flex;
@@ -616,6 +620,48 @@ main {
 }
 #measure dl + .sel-title {
   margin-top: 14px;
+}
+
+.dialog {
+  width: 320px;
+  padding: 18px 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
+}
+.dialog::backdrop {
+  background: rgba(14, 16, 21, 0.55);
+}
+.dialog h2 {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.dialog .field,
+.dialog .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.dialog .field select {
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .toast {

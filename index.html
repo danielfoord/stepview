@@ -47,6 +47,10 @@
       </div>
       <button id="btn-fit" title="Fit all (F)">Fit</button>
 
+      <button id="btn-export" title="Export an image of the view (⇧⌘S)" aria-label="Export image" disabled>
+        <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+
       <div class="spacer"></div>
 
       <button id="btn-ortho" class="toggle" title="Orthographic projection (P)">Ortho</button>
@@ -117,6 +121,24 @@
         <div id="stats" class="props"><p class="muted">—</p></div>
       </aside>
     </main>
+
+    <dialog id="export" class="dialog" aria-labelledby="export-title">
+      <form id="export-form" method="dialog">
+        <h2 id="export-title">Export image</h2>
+        <label class="field"><span>Size</span>
+          <select id="export-scale">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+          </select>
+        </label>
+        <label class="check"><input id="export-transparent" type="checkbox" /> Transparent background</label>
+        <label class="check"><input id="export-grid" type="checkbox" /> Show the grid</label>
+        <div class="dialog-actions">
+          <button id="export-cancel" type="button">Cancel</button>
+          <button class="primary">Export…</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="toast" class="toast" hidden></div>
     <script type="module" src="/src/boot.ts"></script>

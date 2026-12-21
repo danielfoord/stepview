@@ -23,6 +23,11 @@ export function installDevMock() {
           if (!res.ok) throw new Error(`Could not fetch payload ${path}: HTTP ${res.status}`);
           return res.arrayBuffer();
         }
+        case "export_image": {
+          // Kept for tests; there is no save dialog in the browser.
+          (window as { __exported?: Uint8Array }).__exported = args as unknown as Uint8Array;
+          return "(browser preview).png";
+        }
         default:
           return null;
       }

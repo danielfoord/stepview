@@ -95,6 +95,11 @@ export class MeasureTool {
     };
   }
 
+  /** The measurement as drawn over the viewport. */
+  get overlay() {
+    return this.svg;
+  }
+
   get on() {
     return this.enabled;
   }
