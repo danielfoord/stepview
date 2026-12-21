@@ -1,5 +1,7 @@
 // Decodes the binary payload produced by `src-tauri/src/step/pack.rs`.
 
+import type { Mass } from "./mass";
+
 export type Range = [offset: number, length: number];
 
 export interface ShellHeader {
@@ -8,6 +10,8 @@ export interface ShellHeader {
   faces: number;
   failedFaces: number;
   bbox: [number, number, number, number, number, number];
+  /** Absent in payloads packed before mass properties. */
+  mass?: Mass;
   positions: Range;
   normals: Range;
   indices: Range;

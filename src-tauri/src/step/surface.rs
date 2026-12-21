@@ -25,6 +25,8 @@ pub enum FaceGeom {
 
 /// Floats per face in the payload: see [`FaceGeom::pack`].
 pub const PACKED_LEN: usize = 9;
+/// Kind of a packed plane.
+pub const PLANE: f32 = 1.0;
 
 impl FaceGeom {
     /// `[kind, a, b, x, y, z, dx, dy, dz]`, with kind 0 other, 1 plane,
@@ -38,7 +40,7 @@ impl FaceGeom {
         let zero = Vector3::new(0.0, 0.0, 0.0);
         match *self {
             FaceGeom::Other => [0.0; PACKED_LEN],
-            FaceGeom::Plane { point, normal } => f(1.0, 0.0, 0.0, point, normal),
+            FaceGeom::Plane { point, normal } => f(PLANE, 0.0, 0.0, point, normal),
             FaceGeom::Cylinder { point, axis, radius } => f(2.0, radius, 0.0, point, axis),
             FaceGeom::Cone { apex, axis, half_angle } => f(3.0, half_angle, 0.0, apex, axis),
             FaceGeom::Sphere { center, radius } => f(4.0, radius, 0.0, center, zero),

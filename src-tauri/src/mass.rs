@@ -1,0 +1,283 @@
+//! Volume, surface area and centre of volume of a triangle mesh.
+
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mass {
+    pub area: f64,
+    /// `None` unless the mesh encloses a volume: no open or flipped edges.
+    pub volume: Option<f64>,
+    /// Centre of the volume.
+    pub centroid: Option<[f64; 3]>,
+    /// Edges with an odd number of triangles: the surface has a gap there.
+    pub open_edges: usize,
+    /// Edges whose triangles disagree about which side is out.
+    pub flipped_edges: usize,
+    /// Whether the mesh is the exact shape, not an approximation of curves.
+    pub exact: bool,
+    /// A cavity inside a solid, already taken off that solid's own values.
+    pub void: bool,
+}
+
+impl Mass {
+    /// Takes a cavity off this solid. `None` if the cavity could not be meshed.
+    pub fn subtract(&mut self, cavity: Option<&Mass>) {
+        self.area += cavity.map_or(0.0, |c| c.area);
+        self.exact &= cavity.is_some_and(|c| c.exact);
+        self.open_edges += cavity.map_or(0, |c| c.open_edges);
+        self.flipped_edges += cavity.map_or(0, |c| c.flipped_edges);
+        let values = |m: &Mass| m.volume.zip(m.centroid);
+        let rest = values(self).zip(cavity.and_then(values)).filter(|((v, _), (cv, _))| v > cv);
+        self.volume = rest.map(|((v, _), (cv, _))| v - cv);
+        self.centroid = rest.map(|((v, c), (cv, cc))| [0, 1, 2].map(|i| (c[i] * v - cc[i] * cv) / (v - cv)));
+    }
+}
+
+type P = [f64; 3];
+
+/// Vertices closer than this, relative to the mesh's size, are the same.
+const WELD: f64 = 2e-6;
+
+pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
+    let points: Vec<P> = positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in &points {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    let size = norm(sub(hi, lo));
+    // Measured from the middle, so a part far from the origin loses no precision.
+    let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
+
+    let (mut area, mut six_volume, mut moment) = (0.0, 0.0, [0.0; 3]);
+    for t in indices.chunks_exact(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| sub(points[i as usize], mid));
+        area += norm(cross(sub(b, a), sub(c, a))) / 2.0;
+        let v = dot(a, cross(b, c));
+        six_volume += v;
+        for i in 0..3 {
+            moment[i] += v * (a[i] + b[i] + c[i]) / 4.0;
+        }
+    }
+
+    // Faces are meshed with their own copies of shared vertices. Those are
+    // nearly always identical; only look for close ones if that leaves gaps.
+    let (mut open_edges, mut flipped_edges) = edge_faults(indices, &weld_exact(positions));
+    if open_edges + flipped_edges > 0 {
+        (open_edges, flipped_edges) = edge_faults(indices, &weld_close(&points, size * WELD));
+    }
+    let closed = open_edges + flipped_edges == 0 && six_volume.abs() > 1e-12 * size.powi(3);
+    Mass {
+        area,
+        // A mesh that is inside out throughout still encloses its volume.
+        volume: closed.then_some((six_volume / 6.0).abs()),
+        centroid: closed.then(|| [0, 1, 2].map(|i| mid[i] + moment[i] / six_volume)),
+        open_edges,
+        flipped_edges,
+        exact: false,
+        void: false,
+    }
+}
+
+/// Counts open and flipped edges, with vertices merged as `weld` says.
+fn edge_faults(indices: &[u32], weld: &[u32]) -> (usize, usize) {
+    // Undirected edge -> (triangles, those going low to high minus the rest).
+    let mut edges: HashMap<(u32, u32), (u32, i32)> = HashMap::with_capacity(indices.len() / 2);
+    for t in indices.chunks_exact(3) {
+        let v = [t[0], t[1], t[2]].map(|i| weld[i as usize]);
+        if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] {
+            continue; // collapsed to a line: its two long sides close up
+        }
+        for (a, b) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
+            let e = edges.entry((a.min(b), a.max(b))).or_default();
+            e.0 += 1;
+            e.1 += if a < b { 1 } else { -1 };
+        }
+    }
+    let open = edges.values().filter(|e| e.0 % 2 == 1).count();
+    let flipped = edges.values().filter(|e| e.0 % 2 == 0 && e.1 != 0).count();
+    (open, flipped)
+}
+
+fn weld_exact(positions: &[f32]) -> Vec<u32> {
+    let mut ids: HashMap<[u32; 3], u32> = HashMap::with_capacity(positions.len() / 6);
+    positions
+        .chunks_exact(3)
+        .map(|p| {
+            let key = [p[0], p[1], p[2]].map(|c| if c == 0.0 { 0 } else { c.to_bits() });
+            let next = ids.len() as u32;
+            *ids.entry(key).or_insert(next)
+        })
+        .collect()
+}
+
+/// Merges each vertex with an earlier one within `tol`, if there is one.
+fn weld_close(points: &[P], tol: f64) -> Vec<u32> {
+    let tol = tol.max(f64::MIN_POSITIVE);
+    let cell = |p: P| p.map(|c| (c / tol).floor() as i64);
+    let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+    let mut out = Vec::with_capacity(points.len());
+    for (i, &p) in points.iter().enumerate() {
+        let c = cell(p);
+        let mut found = None;
+        'search: for x in -1..=1 {
+            for y in -1..=1 {
+                for z in -1..=1 {
+                    for &j in grid.get(&[c[0] + x, c[1] + y, c[2] + z]).into_iter().flatten() {
+                        if norm(sub(points[j as usize], p)) <= tol {
+                            found = Some(j);
+                            break 'search;
+                        }
+                    }
+                }
+            }
+        }
+        out.push(found.unwrap_or_else(|| {
+            grid.entry(c).or_default().push(i as u32);
+            i as u32
+        }));
+    }
+    out
+}
+
+fn sub(a: P, b: P) -> P {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn cross(a: P, b: P) -> P {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+fn dot(a: P, b: P) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn norm(a: P) -> f64 {
+    dot(a, a).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A box with corners `lo` and `lo + size`; every face has its own vertices.
+    fn cuboid(lo: [f32; 3], size: [f32; 3]) -> (Vec<f32>, Vec<u32>) {
+        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let (mut pos, mut idx) = (Vec::new(), Vec::new());
+        for q in quads {
+            let first = (pos.len() / 3) as u32;
+            for c in q {
+                pos.extend((0..3).map(|i| lo[i] + if c >> i & 1 == 1 { size[i] } else { 0.0 }));
+            }
+            idx.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
+        }
+        (pos, idx)
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-6 * b.abs().max(1.0)
+    }
+
+    #[test]
+    fn box_far_from_the_origin() {
+        let (p, i) = cuboid([1000.0, -500.0, 250.0], [2.0, 3.0, 4.0]);
+        let m = measure(&p, &i);
+        assert!(near(m.volume.unwrap(), 24.0) && near(m.area, 52.0), "{m:?}");
+        let c = m.centroid.unwrap();
+        assert!(near(c[0], 1001.0) && near(c[1], -498.5) && near(c[2], 252.0), "{c:?}");
+    }
+
+    #[test]
+    fn inside_out_box_has_the_same_volume_and_centroid() {
+        let (p, mut i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        i.chunks_exact_mut(3).for_each(|t| t.swap(1, 2));
+        let m = measure(&p, &i);
+        assert!(near(m.volume.unwrap(), 24.0));
+        assert!(near(m.centroid.unwrap()[2], 2.0));
+    }
+
+    #[test]
+    fn fine_sphere_approaches_the_exact_values() {
+        let (r, n) = (5.0f64, 200usize);
+        let at = |i: usize, j: usize| {
+            let (a, b) = (std::f64::consts::PI * i as f64 / n as f64, std::f64::consts::TAU * (j % (2 * n)) as f64 / (2 * n) as f64);
+            let s = if i == 0 || i == n { 0.0 } else { a.sin() };
+            [(r * s * b.cos()) as f32, (r * s * b.sin()) as f32, (r * a.cos()) as f32]
+        };
+        let (mut pos, mut idx) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            for j in 0..2 * n {
+                let f = (pos.len() / 3) as u32;
+                pos.extend([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)].concat());
+                idx.extend([f, f + 1, f + 2, f, f + 2, f + 3]);
+            }
+        }
+        let m = measure(&pos, &idx);
+        let (v, a) = (4.0 / 3.0 * std::f64::consts::PI * r.powi(3), 4.0 * std::f64::consts::PI * r * r);
+        assert!((m.volume.unwrap() / v - 1.0).abs() < 3e-4 && (m.area / a - 1.0).abs() < 3e-4, "{m:?}");
+        assert!(m.centroid.unwrap().iter().all(|c| c.abs() < 1e-5));
+    }
+
+    #[test]
+    fn missing_side_is_open_and_has_no_volume() {
+        let (p, i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        let m = measure(&p, &i[6..]);
+        assert_eq!((m.volume, m.centroid, m.open_edges, m.flipped_edges), (None, None, 4, 0));
+        assert!(near(m.area, 46.0));
+    }
+
+    #[test]
+    fn flipped_side_is_reported_and_has_no_volume() {
+        let (p, mut i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        i[..6].chunks_exact_mut(3).for_each(|t| t.swap(1, 2));
+        let m = measure(&p, &i);
+        assert_eq!((m.volume, m.open_edges, m.flipped_edges), (None, 0, 4));
+    }
+
+    #[test]
+    fn nearly_equal_vertices_are_the_same() {
+        let (mut p, i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        p[0] += 1e-6;
+        assert!(near(measure(&p, &i).volume.unwrap(), 24.0));
+        p[0] += 1e-2;
+        assert!(measure(&p, &i).open_edges > 0);
+    }
+
+    /// The file describes a 20 x 30 x 40 box with a 10 x 10 x 10 cavity, and a
+    /// rod of radius 5 and length 10 whose base is centred on (50, 0, 0).
+    #[test]
+    fn step_part_with_known_values() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/hollow-box-and-rod.step");
+        let model = crate::load_model(&file, crate::step::Quality::parse(Some("fine")), &|_| {}).unwrap();
+        let mut found: Vec<&Mass> = model.shells.iter().map(|(_, m)| &m.as_ref().unwrap().mass).collect();
+        found.sort_by(|a, b| b.volume.unwrap().total_cmp(&a.volume.unwrap()));
+        let [outer, cavity, rod] = found[..] else { panic!("{found:?}") };
+        assert!(near(outer.volume.unwrap(), 23000.0) && near(outer.area, 5800.0) && outer.exact && !outer.void, "{outer:?}");
+        // The cavity is centred on y = 10, the box on y = 15.
+        assert!(near(outer.centroid.unwrap()[1], (24000.0 * 15.0 - 1000.0 * 10.0) / 23000.0), "{outer:?}");
+        assert!(near(cavity.volume.unwrap(), 1000.0) && near(cavity.area, 600.0) && cavity.void, "{cavity:?}");
+        // Slightly under: the mesh cuts the corners of the round side.
+        let exact = std::f64::consts::PI * 250.0;
+        let ratio = rod.volume.unwrap() / exact;
+        assert!((0.99..=1.0).contains(&ratio) && !rod.exact && !rod.void, "{ratio} {rod:?}");
+        let c = rod.centroid.unwrap();
+        assert!((c[0] - 50.0).abs() < 0.01 && c[1].abs() < 0.01 && (c[2] - 5.0).abs() < 0.01, "{c:?}");
+    }
+
+    #[test]
+    fn solid_with_an_open_or_missing_cavity_has_no_volume() {
+        let (p, i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        let (q, j) = cuboid([0.5; 3], [1.0; 3]);
+        for cavity in [None, Some(measure(&q, &j[6..]))] {
+            let mut m = measure(&p, &i);
+            m.subtract(cavity.as_ref());
+            assert_eq!((m.volume, m.centroid), (None, None));
+        }
+    }
+
+    #[test]
+    fn empty_mesh() {
+        assert_eq!(measure(&[], &[]), Mass::default());
+    }
+}

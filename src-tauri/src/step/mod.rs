@@ -5,6 +5,7 @@ mod pack;
 pub mod surface;
 pub mod xform;
 
+use crate::mass::{self, Mass};
 use graph::{Graph, Node, Rgb};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -74,6 +75,7 @@ pub struct ShellMesh {
     pub faces: usize,
     pub failed_faces: usize,
     pub bbox: [f32; 6],
+    pub mass: Mass,
 }
 
 pub struct Model {
@@ -132,6 +134,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
     }
     let tree = graph.assembly(&known, &file_name);
     let colours = graph.colours();
+    let cavities = graph.cavities();
     let units = graph.length_unit();
     let (schema, originating_system) = header_info(&exchange.header);
     let parse_ms = t0.elapsed().as_millis();
@@ -175,7 +178,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
     let done = AtomicUsize::new(0);
     let step = (total / 100).max(1);
     progress(Progress::Meshing { done: 0, total });
-    let shells: Vec<(u64, Option<ShellMesh>)> = cshells
+    let mut shells: Vec<(u64, Option<ShellMesh>)> = cshells
         .into_par_iter()
         .map(|(id, shell)| {
             let mesh = shell.and_then(|s| {
@@ -195,6 +198,8 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
         })
         .collect();
 
+    subtract_cavities(&mut shells, &cavities);
+
     Ok(Model {
         format: "step",
         file_name,
@@ -206,6 +211,22 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
         parse_ms,
         mesh_ms: t1.elapsed().as_millis(),
     })
+}
+
+/// Takes each cavity off the solid around it.
+fn subtract_cavities(shells: &mut [(u64, Option<ShellMesh>)], cavities: &[(u64, Vec<u64>)]) {
+    let index: HashMap<u64, usize> = shells.iter().enumerate().map(|(i, s)| (s.0, i)).collect();
+    for (outer, voids) in cavities {
+        for void in voids {
+            let hole = index.get(void).and_then(|&i| shells[i].1.as_mut()).map(|m| {
+                m.mass.void = true;
+                m.mass.clone()
+            });
+            if let Some(m) = index.get(outer).and_then(|&i| shells[i].1.as_mut()) {
+                m.mass.subtract(hole.as_ref());
+            }
+        }
+    }
 }
 
 fn tessellate(
@@ -352,6 +373,9 @@ fn tessellate(
         b.min[0] as f32, b.min[1] as f32, b.min[2] as f32, //
         b.max[0] as f32, b.max[1] as f32, b.max[2] as f32,
     ];
+    out.mass = mass::measure(&out.positions, &out.indices);
+    // Flat faces are meshed exactly; anything curved is approximated.
+    out.mass.exact = out.mass.volume.is_some() && out.face_geoms.chunks(surface::PACKED_LEN).all(|g| g[0] == surface::PLANE);
     Some(out)
 }
 

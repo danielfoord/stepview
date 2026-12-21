@@ -361,6 +361,8 @@ fn build_mesh(tris: &[[f32; 9]]) -> Option<ShellMesh> {
         }
     }
     out.bbox = [min[0], min[1], min[2], max[0], max[1], max[2]];
+    out.mass = crate::mass::measure(&out.positions, &out.indices);
+    out.mass.exact = true; // an STL is its triangles
     Some(out)
 }
 
@@ -421,6 +423,7 @@ mod tests {
         // The 12 cube edges are creases; the 6 face diagonals are not.
         assert_eq!(m.edges.len() / 6, 12);
         assert_eq!(m.bbox, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        assert_eq!((m.mass.volume, m.mass.area), (Some(1.0), 6.0));
     }
 
     #[test]

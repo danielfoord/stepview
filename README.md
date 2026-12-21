@@ -31,6 +31,11 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Volume, surface area and centroid** are listed for the selected part and for all visible
+parts. They are worked out from the mesh: exact for STL and for flat-faced STEP bodies,
+marked `≈` where STEP curves are approximated (a finer quality gets closer). Cavities
+inside a solid are subtracted. A body with gaps has no volume, and the panel says why.
+
 **View cube** (top right): click a face, edge or corner to look from there, keeping the zoom.
 It turns with the model and shows the X, Y and Z axes.
 
@@ -112,6 +117,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body; totals of placed bodies |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialog and writing |

@@ -10,6 +10,7 @@
 
 use super::graph::Node;
 use super::{Model, ShellMesh};
+use crate::mass::Mass;
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -24,18 +25,19 @@ struct Header<'a> {
     parse_ms: u128,
     mesh_ms: u128,
     failed_shells: usize,
-    shells: Vec<ShellHeader>,
+    shells: Vec<ShellHeader<'a>>,
     tree: TreeNode,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ShellHeader {
+struct ShellHeader<'a> {
     step_id: u64,
     color: Option<[f32; 3]>,
     faces: usize,
     failed_faces: usize,
     bbox: [f32; 6],
+    mass: &'a Mass,
     positions: [usize; 2],
     normals: [usize; 2],
     indices: [usize; 2],
@@ -123,7 +125,7 @@ pub fn pack(model: &Model) -> Vec<u8> {
     out
 }
 
-fn shell_header(step_id: u64, m: &ShellMesh, blob: &mut Blob) -> ShellHeader {
+fn shell_header<'a>(step_id: u64, m: &'a ShellMesh, blob: &mut Blob) -> ShellHeader<'a> {
     let face_ranges: Vec<u32> = m.face_ranges.iter().flatten().copied().collect();
     ShellHeader {
         step_id,
@@ -131,6 +133,7 @@ fn shell_header(step_id: u64, m: &ShellMesh, blob: &mut Blob) -> ShellHeader {
         faces: m.faces,
         failed_faces: m.failed_faces,
         bbox: m.bbox,
+        mass: &m.mass,
         positions: blob.f32s(&m.positions),
         normals: blob.f32s(&m.normals),
         indices: blob.u32s(&m.indices),

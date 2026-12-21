@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
 import { composeImage, imageName, saveImage } from "./export-image";
+import { massRows, total } from "./mass";
+import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
@@ -338,6 +340,19 @@ function dims(box: THREE.Box3) {
   return `${fmtLen(s.x)} × ${fmtLen(s.y)} × ${fmtLen(s.z)}`;
 }
 
+/** Volume, area and centroid of the given bodies as placed in the model. */
+function massOf(meshes: THREE.Mesh[]): [string, string | null][] {
+  const m = active?.model;
+  if (!m || !meshes.length) return [];
+  const bodies = meshes.flatMap((x) => {
+    const mass = m.header.shells[(x.userData as MeshInfo).shell].mass;
+    return mass ? [{ mass, matrix: x.matrixWorld }] : [];
+  });
+  if (bodies.length < meshes.length) return [];
+  const len = lengthFormat(Math.max(...[...viewer.box.min.toArray(), ...viewer.box.max.toArray()].map(Math.abs)), null);
+  return massRows(total(bodies), m.header.units, (v) => v.toArray().map(len).join(", "));
+}
+
 function propsTable(rows: [string, string | number | null | undefined][]) {
   const dl = document.createElement("dl");
   for (const [k, v] of rows) {
@@ -363,6 +378,7 @@ function renderStats() {
   const stl = h.format === "stl";
   const meshes = collectMeshes(r);
   const tris = meshes.reduce((s, x) => s + (x.userData as MeshInfo).triangles, 0);
+  const visible = meshes.filter((x) => x.visible);
   const failedFaces = h.shells.reduce((s, x) => s + x.failedFaces, 0);
   const faces = h.shells.reduce((s, x) => s + x.faces, 0);
   $("#stats").replaceChildren(
@@ -373,6 +389,8 @@ function renderStats() {
       // STL has no units; lengths are shown as plain numbers.
       ["Units", h.units ?? (stl ? null : "unknown")],
       ["Size", dims(viewer.box)],
+      ...massOf(visible),
+      ["Volume and area of", visible.length && visible.length < meshes.length ? "visible parts" : null],
       ["Parts", countLeaves(r)],
       [stl ? "Solids" : "Unique bodies", h.shells.length],
       ["B-rep faces", stl ? null : faces],
@@ -436,6 +454,7 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
     ["Instances", meshes.length > 1 ? meshes.length : null],
     ["Unique bodies", shells.size > 1 ? shells.size : null],
     ["Size", dims(box)],
+    ...massOf(meshes),
     ["B-rep faces", stlModel ? null : faces],
     ["Triangles", tris],
     ["Failed faces", failed || null],
@@ -465,6 +484,7 @@ viewer.onSelect = (node, mesh) => {
 function setVisible(node: SceneNode, visible: boolean) {
   viewer.setNodeVisible(node, visible);
   active?.tree.refresh();
+  renderStats();
 }
 
 function isolate(node: SceneNode) {
@@ -473,6 +493,7 @@ function isolate(node: SceneNode) {
   viewer.setNodeVisible(r, false);
   viewer.setNodeVisible(node, true);
   active?.tree.refresh();
+  renderStats();
   viewer.fit(undefined, true, collectMeshes(node));
 }
 
@@ -481,6 +502,7 @@ function showAll() {
   if (!r) return;
   viewer.showAll(r);
   active?.tree.refresh();
+  renderStats();
 }
 
 // ----------------------------------------------------------------- toolbar

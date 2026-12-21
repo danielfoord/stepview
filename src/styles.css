@@ -615,7 +615,9 @@ main {
   text-anchor: middle;
 }
 /* Coordinates are for reading in full, so wrap them. */
-#measure dd {
+#measure dd,
+#selection dd,
+#stats dd {
   white-space: normal;
 }
 #measure dl + .sel-title {

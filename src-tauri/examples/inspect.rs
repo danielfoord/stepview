@@ -63,6 +63,9 @@ fn main() {
         tris,
         coloured
     );
+    for m in ok.iter().take(8) {
+        println!("  {:?}", m.mass);
+    }
     println!(
         "parse {} ms, mesh {} ms, total {:.0} ms, payload {:.2} MB",
         model.parse_ms,

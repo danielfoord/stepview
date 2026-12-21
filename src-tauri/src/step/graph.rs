@@ -311,6 +311,18 @@ impl<'a> Graph<'a> {
         reps.map(|(a, b)| (a, b, xf))
     }
 
+    /// Outer shell and cavity shells of every solid with cavities.
+    pub fn cavities(&self) -> Vec<(u64, Vec<u64>)> {
+        self.ids()
+            .into_iter()
+            .filter_map(|id| self.get(id, "BREP_WITH_VOIDS"))
+            .filter_map(|p| {
+                let voids = p_refs(p.get(2)?).map(|s| self.underlying_shell(s)).collect();
+                Some((self.underlying_shell(p_ref(p.get(1)?)?), voids))
+            })
+            .collect()
+    }
+
     /// Shells (and the owning body) referenced by a representation item.
     fn item_shells(&self, id: u64) -> Option<(u64, Option<String>, Vec<u64>)> {
         for r in self.records(id) {

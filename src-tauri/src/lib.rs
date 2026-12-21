@@ -1,4 +1,5 @@
 mod export;
+pub mod mass;
 pub mod step;
 pub mod stl;
 
