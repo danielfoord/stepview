@@ -73,6 +73,8 @@ pub struct ShellMesh {
 }
 
 pub struct Model {
+    /// "step" or "stl".
+    pub format: &'static str,
     pub file_name: String,
     pub units: Option<String>,
     pub schema: Option<String>,
@@ -190,6 +192,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
         .collect();
 
     Ok(Model {
+        format: "step",
         file_name,
         units,
         schema,

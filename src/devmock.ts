@@ -17,7 +17,7 @@ export function installDevMock() {
           pending = [];
           return p;
         }
-        case "open_step": {
+        case "open_model": {
           const { path } = args as { path: string };
           const res = await fetch(path);
           if (!res.ok) throw new Error(`Could not fetch payload ${path}: HTTP ${res.status}`);

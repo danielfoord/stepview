@@ -47,6 +47,14 @@
         "description": "ISO 10303-21 STEP file",
         "role": "Viewer",
         "mimeType": "model/step"
+      },
+      {
+        "ext": ["stl", "STL"],
+        "name": "STL mesh",
+        "description": "Stereolithography triangle mesh",
+        "role": "Viewer",
+        "mimeType": "model/stl",
+        "rank": "Alternate"
       }
     ]
   }

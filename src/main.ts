@@ -61,6 +61,8 @@ const queue: Tab[] = [];
 let loadingTab: Tab | null = null;
 
 const root = () => active?.scene?.root ?? null;
+/** STL tabs have no tessellation quality: by the loaded model, else by extension. */
+const isStlTab = (t: Tab) => (t.model ? t.model.header.format === "stl" : /\.stl$/i.test(t.path));
 
 function addTab(path: string): Tab {
   const name = path.split(/[\\/]/).pop() ?? path;
@@ -200,7 +202,9 @@ async function chooseFiles() {
     multiple: true,
     directory: false,
     filters: [
+      { name: "STEP or STL", extensions: ["step", "stp", "stl", "STEP", "STP", "STL"] },
       { name: "STEP", extensions: ["step", "stp", "STEP", "STP"] },
+      { name: "STL", extensions: ["stl", "STL"] },
       { name: "All files", extensions: ["*"] },
     ],
   });
@@ -238,7 +242,7 @@ async function load(tab: Tab) {
   syncToolbar();
   const t0 = performance.now();
   try {
-    const buf = await invoke<ArrayBuffer>("open_step", { path: tab.path, quality: tab.quality });
+    const buf = await invoke<ArrayBuffer>("open_model", { path: tab.path, quality: tab.quality });
     if (tab.closed) return;
     setStage(tab, "Uploading to GPU…", 1);
     await nextFrame();
@@ -354,6 +358,7 @@ function renderStats() {
     return;
   }
   const h = m.header;
+  const stl = h.format === "stl";
   const meshes = collectMeshes(r);
   const tris = meshes.reduce((s, x) => s + (x.userData as MeshInfo).triangles, 0);
   const failedFaces = h.shells.reduce((s, x) => s + x.failedFaces, 0);
@@ -361,18 +366,19 @@ function renderStats() {
   $("#stats").replaceChildren(
     propsTable([
       ["File", h.fileName],
-      ["Schema", h.schema],
-      ["Created by", h.originatingSystem],
-      ["Units", h.units ?? "unknown"],
+      [stl ? "Format" : "Schema", h.schema],
+      [stl ? "Header" : "Created by", h.originatingSystem],
+      // STL has no units; lengths are shown as plain numbers.
+      ["Units", h.units ?? (stl ? null : "unknown")],
       ["Size", dims(viewer.box)],
       ["Parts", countLeaves(r)],
-      ["Unique bodies", h.shells.length],
-      ["B-rep faces", faces],
+      [stl ? "Solids" : "Unique bodies", h.shells.length],
+      ["B-rep faces", stl ? null : faces],
       ["Triangles", tris],
       ["Failed faces", failedFaces || null],
-      ["Failed bodies", h.failedShells || null],
+      [stl ? "Empty solids" : "Failed bodies", h.failedShells || null],
       ["Parse", `${fmt.format(h.parseMs)} ms`],
-      ["Tessellate", `${fmt.format(h.meshMs)} ms`],
+      [stl ? "Mesh prep" : "Tessellate", `${fmt.format(h.meshMs)} ms`],
       ["Total load", `${fmt.format(Math.round(active.loadMs))} ms`],
       ["Payload", `${(m.bytes / 1e6).toFixed(2)} MB`],
     ]),
@@ -402,6 +408,7 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
   const path: string[] = [];
   for (let p = node.parent; p; p = p.parent) path.unshift(p.name);
   const header = active?.model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
+  const stlModel = active?.model?.header.format === "stl";
   const color = header?.color
     ? "#" + new THREE.Color().setRGB(...header.color, THREE.SRGBColorSpace).getHexString()
     : null;
@@ -427,10 +434,10 @@ function renderSelection(node: SceneNode | null, mesh: THREE.Mesh | null) {
     ["Instances", meshes.length > 1 ? meshes.length : null],
     ["Unique bodies", shells.size > 1 ? shells.size : null],
     ["Size", dims(box)],
-    ["B-rep faces", faces],
+    ["B-rep faces", stlModel ? null : faces],
     ["Triangles", tris],
     ["Failed faces", failed || null],
-    ["STEP shell", meshes.length === 1 && header ? `#${header.stepId}` : null],
+    ["STEP shell", !stlModel && meshes.length === 1 && header ? `#${header.stepId}` : null],
   ]);
   if (color && meshes.length === 1) {
     const dt = document.createElement("dt");
@@ -486,7 +493,7 @@ $("#btn-fit").addEventListener("click", () => viewer.fit());
 $("#btn-showall").addEventListener("click", showAll);
 $<HTMLSelectElement>("#sel-quality").addEventListener("change", (e) => {
   const quality = (e.target as HTMLSelectElement).value;
-  if (!active || active.quality === quality) return;
+  if (!active || active.quality === quality || isStlTab(active)) return;
   active.quality = quality;
   if (active.status === "ready" && !queue.includes(active)) {
     queue.push(active);
@@ -509,7 +516,11 @@ function syncToolbar() {
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
   // Quality changes reload the current file, so wait until it has loaded.
-  sel.disabled = !!active && active.status === "loading";
+  // STL files are already triangles: quality does not apply.
+  sel.disabled = !!active && (active.status === "loading" || isStlTab(active));
+  sel.parentElement!.title = active && isStlTab(active)
+    ? "Quality applies to STEP files; STL files are already triangles"
+    : "Tessellation quality (reloads the model)";
 }
 
 function setMode(mode: DisplayMode) {
@@ -639,7 +650,7 @@ listen<string>("menu", ({ payload }) => {
 
 // ------------------------------------------------------------- drag & drop
 
-const isStep = (p: string) => /\.(step|stp)$/i.test(p);
+const isModel = (p: string) => /\.(step|stp|stl)$/i.test(p);
 
 appWindow.onDragDropEvent(({ payload }) => {
   const drop = $("#drop");
@@ -647,14 +658,14 @@ appWindow.onDragDropEvent(({ payload }) => {
     drop.hidden = false;
   } else if (payload.type === "drop") {
     drop.hidden = true;
-    const files = payload.paths.filter(isStep);
+    const files = payload.paths.filter(isModel);
     if (files.length) openPaths(files);
     if (files.length < payload.paths.length) {
       const skipped = payload.paths.length - files.length;
       toast(
         files.length
-          ? `Skipped ${skipped} file(s) that aren't STEP (.step / .stp).`
-          : "That doesn't look like a STEP file (.step / .stp).",
+          ? `Skipped ${skipped} file(s) that aren't STEP or STL (.step / .stp / .stl).`
+          : "That doesn't look like a STEP or STL file (.step / .stp / .stl).",
         !files.length,
       );
     }

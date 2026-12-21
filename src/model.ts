@@ -29,6 +29,8 @@ export interface TreeData {
 }
 
 export interface ModelHeader {
+  /** Absent in payloads packed before STL support: treat as "step". */
+  format?: "step" | "stl";
   fileName: string;
   units: string | null;
   schema: string | null;

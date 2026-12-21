@@ -16,6 +16,7 @@ use std::collections::HashMap;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Header<'a> {
+    format: &'a str,
     file_name: &'a str,
     units: Option<&'a str>,
     schema: Option<&'a str>,
@@ -97,6 +98,7 @@ pub fn pack(model: &Model) -> Vec<u8> {
     }
 
     let header = Header {
+        format: model.format,
         file_name: &model.file_name,
         units: model.units.as_deref(),
         schema: model.schema.as_deref(),

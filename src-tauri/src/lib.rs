@@ -1,4 +1,5 @@
 pub mod step;
+pub mod stl;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -8,23 +9,38 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// Files the OS asked us to open; the frontend takes them when it is ready.
 struct PendingOpen(Mutex<Vec<String>>);
 
-fn is_step(p: &Path) -> bool {
-    matches!(
-        p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
-        Some("step" | "stp")
-    )
+fn extension(p: &Path) -> Option<String> {
+    p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
 }
 
-/// Parses and tessellates a STEP file, returning the packed binary model.
+/// A file this viewer opens: STEP or STL.
+fn is_model(p: &Path) -> bool {
+    matches!(extension(p).as_deref(), Some("step" | "stp" | "stl"))
+}
+
+/// Loads a STEP or STL file, chosen by extension. `quality` applies to STEP
+/// tessellation only; STL files are already triangles.
+pub fn load_model(
+    path: &Path,
+    quality: step::Quality,
+    progress: &(dyn Fn(step::Progress) + Sync),
+) -> Result<step::Model, String> {
+    match extension(path).as_deref() {
+        Some("stl") => stl::load(path, progress),
+        _ => step::load(path, quality, progress),
+    }
+}
+
+/// Loads a STEP or STL file, returning the packed binary model.
 #[tauri::command]
-async fn open_step(app: AppHandle, path: String, quality: Option<String>) -> Result<Response, String> {
+async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Result<Response, String> {
     let quality = step::Quality::parse(quality.as_deref());
     let started = std::time::Instant::now();
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         let emit = |p: step::Progress| {
             let _ = app.emit("load-progress", p);
         };
-        let model = step::load(Path::new(&path), quality, &emit)?;
+        let model = load_model(Path::new(&path), quality, &emit)?;
         emit(step::Progress::Packing);
         Ok::<_, String>(step::pack(&model))
     })
@@ -48,7 +64,7 @@ fn cli_files() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(PathBuf::from)
-        .filter(|p| is_step(p) && p.is_file())
+        .filter(|p| is_model(p) && p.is_file())
         .map(|p| p.to_string_lossy().into_owned())
         .collect()
 }
@@ -126,7 +142,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(PendingOpen(Mutex::new(cli_files())))
-        .invoke_handler(tauri::generate_handler![open_step, take_pending_files]);
+        .invoke_handler(tauri::generate_handler![open_model, take_pending_files]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
@@ -151,7 +167,7 @@ pub fn run() {
             let paths: Vec<String> = urls
                 .iter()
                 .filter_map(|u| u.to_file_path().ok())
-                .filter(|p| is_step(p))
+                .filter(|p| is_model(p))
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect();
             if !paths.is_empty() {

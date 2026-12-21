@@ -1,10 +1,14 @@
 # StepView
 
-A desktop viewer for STEP (ISO 10303-21: AP203 / AP214 / AP242) CAD files, built with
-Rust + Tauri 2 and a three.js frontend.
+A desktop viewer for STEP (ISO 10303-21: AP203 / AP214 / AP242) CAD files and STL
+meshes, built with Rust + Tauri 2 and a three.js frontend.
 
 - Rust parses the STEP file, resolves the assembly tree (placements, instancing,
   product names, colours, units) and tessellates the B-rep in parallel.
+- STL files (binary or ASCII) are welded into shared vertices, with smooth normals
+  inside surfaces and hard normals plus edge lines where faces meet at more than 30°.
+  Each `solid` of an ASCII file is a part in the tree. STL has no units, so sizes
+  show as plain numbers, and the quality setting does not apply.
 - The mesh is shipped to the webview as one binary buffer (no JSON number arrays)
   and rendered with three.js using shared geometry per unique body.
 
@@ -73,7 +77,7 @@ previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab t
 
 ```sh
 cd src-tauri
-cargo run --release --example inspect -- model.step [draft|normal|fine] [--out payload.stpv]
+cargo run --release --example inspect -- model.step|model.stl [draft|normal|fine] [--out payload.stpv]
 STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-face diagnostics
 ```
 
@@ -88,7 +92,8 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
 | `src-tauri/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
-| `src-tauri/src/lib.rs` | Tauri commands (`open_step`, `take_pending_files`), macOS menu |
+| `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 

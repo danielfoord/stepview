@@ -1,5 +1,5 @@
 //! Headless check of the loader:
-//! `cargo run --release --example inspect -- file.step [draft|normal|fine] [--out payload.stpv]`
+//! `cargo run --release --example inspect -- file.step|file.stl [draft|normal|fine] [--out payload.stpv]`
 //!
 //! `--out` writes the packed payload the frontend receives (used by the
 //! browser preview, see src/devmock.ts).
@@ -29,10 +29,10 @@ fn main() {
         args.drain(i..=i + 1);
         v
     });
-    let path = args.first().cloned().expect("usage: inspect <file.step> [draft|normal|fine] [--out file]");
+    let path = args.first().cloned().expect("usage: inspect <file.step|file.stl> [draft|normal|fine] [--out file]");
     let quality = step::Quality::parse(args.get(1).map(String::as_str));
     let t = std::time::Instant::now();
-    let model = match step::load(Path::new(&path), quality, &|_| {}) {
+    let model = match stepview_lib::load_model(Path::new(&path), quality, &|_| {}) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: {e}");
@@ -51,8 +51,8 @@ fn main() {
     let failed_faces: usize = ok.iter().map(|m| m.failed_faces).sum();
     let coloured = ok.iter().filter(|m| m.color.is_some() || m.colors.is_some()).count();
     println!(
-        "\nunits={:?} schema={:?} system={:?}",
-        model.units, model.schema, model.originating_system
+        "\nformat={} units={:?} schema={:?} system={:?}",
+        model.format, model.units, model.schema, model.originating_system
     );
     println!(
         "shells: {} ok / {} failed | faces: {} ({} failed) | triangles: {} | coloured shells: {}",
