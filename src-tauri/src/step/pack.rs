@@ -42,6 +42,7 @@ struct ShellHeader {
     colors: Option<[usize; 2]>,
     edges: [usize; 2],
     face_ranges: [usize; 2],
+    face_geoms: [usize; 2],
 }
 
 #[derive(Serialize)]
@@ -136,6 +137,7 @@ fn shell_header(step_id: u64, m: &ShellMesh, blob: &mut Blob) -> ShellHeader {
         colors: m.colors.as_ref().map(|c| blob.push_bytes(c, c.len())),
         edges: blob.f32s(&m.edges),
         face_ranges: blob.u32s(&face_ranges),
+        face_geoms: blob.f32s(&m.face_geoms),
     }
 }
 

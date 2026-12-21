@@ -13,7 +13,10 @@ export interface ShellHeader {
   indices: Range;
   colors: Range | null;
   edges: Range;
+  /** `[first triangle, count]` per B-rep face. */
   faceRanges: Range;
+  /** Analytic surface per face; absent in payloads packed before measuring. */
+  faceGeoms?: Range;
 }
 
 export interface InstanceData {
@@ -49,6 +52,9 @@ export interface ShellData {
   indices: Uint32Array;
   colors: Uint8Array | null;
   edges: Float32Array;
+  /** Both empty for STL, which has no B-rep faces. */
+  faceRanges: Uint32Array;
+  faceGeoms: Float32Array;
 }
 
 export interface DecodedModel {
@@ -75,6 +81,8 @@ export function decodeModel(buf: ArrayBuffer): DecodedModel {
     indices: u32(h.indices),
     colors: h.colors ? new Uint8Array(buf, blob + h.colors[0], h.colors[1]) : null,
     edges: f32(h.edges),
+    faceRanges: u32(h.faceRanges),
+    faceGeoms: h.faceGeoms ? f32(h.faceGeoms) : new Float32Array(),
   }));
   return { header, shells, bytes: buf.byteLength };
 }

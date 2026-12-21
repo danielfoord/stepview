@@ -52,6 +52,7 @@
       <button id="btn-ortho" class="toggle" title="Orthographic projection (P)">Ortho</button>
       <button id="btn-grid" class="toggle on" title="Ground grid (G)">Grid</button>
       <button id="btn-section" class="toggle" title="Section plane (S)">Section</button>
+      <button id="btn-measure" class="toggle" title="Measure distances, angles and radii (M)">Measure</button>
     </header>
 
     <nav id="tabs" class="tabs" hidden>
@@ -103,6 +104,13 @@
       </section>
 
       <aside class="panel right">
+        <div id="measure-panel" hidden>
+          <div class="panel-head">
+            <span>Measure</span>
+            <button id="measure-clear" class="ghost small" title="Clear the measurement (Esc)">Clear</button>
+          </div>
+          <div id="measure" class="props"></div>
+        </div>
         <div class="panel-head"><span>Selection</span></div>
         <div id="selection" class="props"><p class="muted">Click a part to inspect it.</p></div>
         <div class="panel-head"><span>Model</span></div>

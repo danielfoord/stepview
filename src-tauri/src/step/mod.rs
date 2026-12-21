@@ -2,6 +2,7 @@
 
 pub mod graph;
 mod pack;
+pub mod surface;
 pub mod xform;
 
 use graph::{Graph, Node, Rgb};
@@ -66,6 +67,9 @@ pub struct ShellMesh {
     pub edges: Vec<f32>,
     /// `[first_triangle, triangle_count]` for each face.
     pub face_ranges: Vec<[u32; 2]>,
+    /// [`surface::FaceGeom::pack`] for each face, in `face_ranges` order
+    /// (empty for meshes without B-rep faces, such as STL).
+    pub face_geoms: Vec<f32>,
     pub color: Option<Rgb>,
     pub faces: usize,
     pub failed_faces: usize,
@@ -245,7 +249,17 @@ fn tessellate(
     let to_u8 = |c: Rgb| c.map(|v| (v * 255.0).round() as u8);
     let fallback = to_u8(shell_colour.unwrap_or([0.72, 0.74, 0.78]));
 
+    // The tessellation keeps the shell's face order, so face `fi` of one is
+    // face `fi` of the other.
+    let same_faces = shell.faces.len() == meshed.faces.len();
     for (fi, face) in meshed.faces.iter().enumerate() {
+        let geom = if same_faces {
+            let f = &shell.faces[fi];
+            surface::classify(&f.surface, f.orientation)
+        } else {
+            surface::FaceGeom::Other
+        };
+        out.face_geoms.extend(geom.pack());
         let Some(mesh) = &face.surface else {
             if trace_enabled() {
                 let step_face = (face_ids.len() == meshed.faces.len()).then(|| face_ids[fi]);

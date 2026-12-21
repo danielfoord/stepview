@@ -16,6 +16,17 @@ Features: model tree with show/hide/isolate, click-to-select with properties,
 shaded/edges/X-ray modes, section plane, ortho/perspective, standard views,
 drag & drop, ⌘O, "Open With…" / CLI file arguments, draft/normal/fine tessellation.
 
+**Measure** (`M`): click a face, edge or corner to inspect it, then a second one to measure
+between them. The pointer snaps to corners and edges.
+
+- One click gives the coordinates, plus the diameter and axis of cylinders, spheres and
+  circular edges, cone angles and torus radii. On STEP faces these are the exact values
+  from the file; on STL files, circular edges are fitted to the mesh.
+- Two clicks give the distance. Parallel faces, edges and hole axes are measured
+  perpendicular to each other, as is a corner to a face or edge; otherwise it is the
+  distance between the clicks. Faces and edges at an angle also give the angle.
+- Each tab keeps its own measurement. `Esc` clears it, and again leaves the tool.
+
 Several files open side by side in tabs (⌘O multi-select, dropping several files, Finder,
 or more than one CLI argument). Each tab keeps its own camera, projection, display mode,
 section, visibility, selection, tree and quality; a new tab starts with the settings in
@@ -91,10 +102,12 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | --- | --- |
 | `src-tauri/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
 | `src-tauri/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
+| `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
+| `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
 ## Patched dependencies

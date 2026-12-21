@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
+import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
 import {
@@ -557,6 +558,32 @@ $<HTMLInputElement>("#section-pos").addEventListener("input", (e) => {
 });
 $("#section-flip").addEventListener("click", () => viewer.setClip(true, viewer.clipAxis, !viewer.clipFlip));
 
+const measureTool = new MeasureTool(viewer, $("#viewport"));
+measureTool.onChange = (sections) => {
+  $<HTMLButtonElement>("#measure-clear").disabled = !sections.length;
+  if (!sections.length) {
+    $("#measure").innerHTML =
+      '<p class="muted">Click a face, edge or corner to inspect it, then a second one to measure between them.</p>';
+    return;
+  }
+  $("#measure").replaceChildren(
+    ...sections.flatMap(({ title, rows }) => {
+      const head = document.createElement("div");
+      head.className = "sel-title";
+      head.textContent = title;
+      return [head, propsTable(rows)];
+    }),
+  );
+};
+
+function setMeasure(on: boolean) {
+  toggle("#btn-measure", on);
+  $("#measure-panel").hidden = !on;
+  measureTool.setOn(on);
+}
+$("#btn-measure").addEventListener("click", () => setMeasure(!measureTool.on));
+$("#measure-clear").addEventListener("click", () => measureTool.clear());
+
 // ---------------------------------------------------------------- keyboard
 
 window.addEventListener("keydown", (e) => {
@@ -628,6 +655,9 @@ window.addEventListener("keydown", (e) => {
     case "s":
       setSection(!$("#btn-section").classList.contains("on"));
       break;
+    case "m":
+      setMeasure(!measureTool.on);
+      break;
     case "h":
       if (selNode) setVisible(selNode, false);
       break;
@@ -638,7 +668,9 @@ window.addEventListener("keydown", (e) => {
       if (selNode) isolate(selNode);
       break;
     case "Escape":
-      viewer.select(null);
+      if (measureTool.on && measureTool.hasPicks) measureTool.clear();
+      else if (measureTool.on) setMeasure(false);
+      else viewer.select(null);
       break;
   }
 });

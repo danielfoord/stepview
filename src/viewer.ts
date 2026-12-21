@@ -50,6 +50,7 @@ export class ModelScene {
   readonly selected = new Set<THREE.Mesh>();
   readonly box = new THREE.Box3();
   root: SceneNode | null = null;
+  model: DecodedModel | null = null;
   /** Settings for the first time it is shown, with an isometric view. */
   settings: DisplaySettings | null = null;
   /** The view to restore when shown; set when the scene is hidden. */
@@ -89,6 +90,12 @@ export class Viewer {
   mode: DisplayMode = "shaded-edges";
   showGrid = true;
   onSelect: (node: SceneNode | null, mesh: THREE.Mesh | null) => void = () => {};
+  /** While set, clicks in the viewport go here instead of selecting. */
+  onClick: ((x: number, y: number) => void) | null = null;
+  /** After each rendered frame, to keep page overlays on the model. */
+  onFrame: () => void = () => {};
+  /** Materials of extra objects that the section plane should cut too. */
+  readonly clipped: THREE.Material[] = [];
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -161,6 +168,7 @@ export class Viewer {
   /** Builds the GPU resources for a model; `show` displays it. */
   load(model: DecodedModel): ModelScene {
     const scene = new ModelScene();
+    scene.model = model;
     const shellGeo = model.shells.map((s) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
@@ -323,6 +331,11 @@ export class Viewer {
     this.controls.update();
   }
 
+  /** The scene being shown. */
+  get current(): ModelScene | null {
+    return this.active === this.none ? null : this.active;
+  }
+
   get hasModel() {
     return this.active !== this.none;
   }
@@ -467,7 +480,7 @@ export class Viewer {
       // Plane keeps points where n·p + d >= 0.
       this.clipPlane.set(n, flip ? -at : at);
     }
-    for (const m of [...this.allMaterials(), this.edgeMaterial]) {
+    for (const m of [...this.allMaterials(), this.edgeMaterial, ...this.clipped]) {
       m.clippingPlanes = planes;
       m.needsUpdate = true;
     }
@@ -621,27 +634,54 @@ export class Viewer {
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
       if (moved > 4) return;
+      if (this.onClick) return this.onClick(e.clientX, e.clientY);
       const hit = this.pick(e.clientX, e.clientY);
       if (hit) this.select((hit.userData as MeshInfo).node, hit);
       else this.select(null);
     });
     el.addEventListener("dblclick", (e) => {
+      if (this.onClick) return;
       const hit = this.pick(e.clientX, e.clientY);
       if (hit) this.fit(undefined, true, [hit]);
     });
   }
 
   private pick(x: number, y: number): THREE.Mesh | null {
+    return (this.hit(x, y)?.object as THREE.Mesh | undefined) ?? null;
+  }
+
+  /** The nearest visible, uncut surface under a page position. */
+  hit(x: number, y: number): THREE.Intersection | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const candidates = this.meshes.filter((m) => m.visible);
     const hits = this.raycaster.intersectObjects(candidates, false);
-    for (const h of hits) {
-      if (this.clipping && this.clipPlane.distanceToPoint(h.point) < 0) continue;
-      return h.object as THREE.Mesh;
-    }
-    return null;
+    return hits.find((h) => !this.isCut(h.point)) ?? null;
+  }
+
+  /** Whether the section plane removes a point. */
+  isCut(p: THREE.Vector3): boolean {
+    return this.clipping && this.clipPlane.distanceToPoint(p) < 0;
+  }
+
+  /** Whether `mesh` itself hides a point (within `tol`) from the camera. */
+  isHidden(p: THREE.Vector3, mesh: THREE.Mesh, tol: number): boolean {
+    const ndc = p.clone().project(this.camera);
+    this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
+    const { origin, direction } = this.raycaster.ray;
+    const depth = p.clone().sub(origin).dot(direction);
+    return this.raycaster
+      .intersectObject(mesh, false)
+      .some((h) => h.distance < depth - tol && !this.isCut(h.point));
+  }
+
+  /** A point's position in the viewport, in CSS pixels; null if behind the camera. */
+  toScreen(p: THREE.Vector3): THREE.Vector2 | null {
+    if (this.camera === this.persp && p.clone().applyMatrix4(this.camera.matrixWorldInverse).z >= 0) return null;
+    const ndc = p.clone().project(this.camera);
+    const { clientWidth: w, clientHeight: h } = this.container;
+    return new THREE.Vector2(((ndc.x + 1) / 2) * w, ((1 - ndc.y) / 2) * h);
   }
 
   // ------------------------------------------------------------ rendering
@@ -709,6 +749,7 @@ export class Viewer {
     renderer.render(this.triadScene, this.triadCamera);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
+    this.onFrame();
   }
 
   private buildTriad() {

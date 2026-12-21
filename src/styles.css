@@ -98,12 +98,12 @@ button.toggle.on,
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 46px;
-  padding: 0 12px;
+  flex: none;
+  flex-wrap: wrap;
+  min-height: 46px;
+  padding: 6px 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 .brand {
   display: flex;
@@ -564,6 +564,58 @@ main {
 .section-bar input[type="range"] {
   width: 220px;
   accent-color: var(--accent);
+}
+
+#viewport canvas.measuring {
+  cursor: crosshair;
+}
+.measure-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+.measure-line {
+  stroke: var(--select);
+  stroke-width: 2;
+}
+.measure-leader {
+  stroke: var(--select);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  opacity: 0.8;
+}
+.measure-dot {
+  fill: var(--select);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+.measure-hover {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.measure-hover.vertex {
+  fill: var(--accent);
+}
+.measure-tag {
+  fill: rgba(26, 30, 39, 0.94);
+  stroke: var(--select);
+}
+.measure-label {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+/* Coordinates are for reading in full, so wrap them. */
+#measure dd {
+  white-space: normal;
+}
+#measure dl + .sel-title {
+  margin-top: 14px;
 }
 
 .toast {
