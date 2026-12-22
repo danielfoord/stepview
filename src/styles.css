@@ -201,7 +201,7 @@ button.toggle.on,
 }
 /* Tight enough for one row at the default window width. */
 .toolbar button {
-  padding: 0 8px;
+  padding: 0 7px;
 }
 .brand {
   display: flex;
@@ -867,6 +867,14 @@ main {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+.dialog .field > span {
+  min-width: 52px;
+}
+.dialog .note {
+  min-height: 2.8em;
+  margin: 0;
+  line-height: 1.4;
 }
 .dialog-actions {
   display: flex;

@@ -6,6 +6,7 @@
 // `recent=!…` is one that no longer exists).
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { MeshOptions } from "./export-mesh";
 
 export function installDevMock() {
   mockWindows("main");
@@ -43,6 +44,15 @@ export function installDevMock() {
           // Kept for tests; there is no save dialog in the browser.
           (window as { __exported?: Uint8Array }).__exported = args as unknown as Uint8Array;
           return "(browser preview).png";
+        }
+        case "export_mesh": {
+          const { options } = args as { options: MeshOptions };
+          (window as { __exportedMesh?: unknown }).__exportedMesh = args;
+          for (const done of [0, 5, 10]) {
+            emit("export-progress", { stage: "meshing", done, total: 10 });
+            await new Promise((r) => setTimeout(r, 300));
+          }
+          return { path: `(browser preview).${options.format}`, parts: options.bodies.length, triangles: 0, missing: 0 };
         }
         default:
           return null;

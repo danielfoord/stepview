@@ -1,9 +1,10 @@
 //! Headless check of the loader:
-//! `cargo run --release --example inspect -- file.step|file.stl [draft|normal|fine] [--out payload.stpv]`
+//! `cargo run --release --example inspect -- file.step|file.stl [draft|normal|fine] [--out payload.stpv] [--export mesh.stl|obj|glb [--separate]]`
 //!
 //! `--out` writes the packed payload the frontend receives (used by the
-//! browser preview, see src/devmock.ts).
+//! browser preview, see src/devmock.ts). `--export` writes the whole model as a mesh.
 
+use stepview_lib::mesh::{self, Format, Selection};
 use stepview_lib::step::{self, graph::Node};
 use std::path::Path;
 
@@ -24,11 +25,17 @@ fn print_tree(n: &Node, depth: usize) {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let out = args.iter().position(|a| a == "--out").map(|i| {
-        let v = args.get(i + 1).cloned().expect("--out needs a path");
-        args.drain(i..=i + 1);
-        v
-    });
+    let mut option = |name: &str| {
+        args.iter().position(|a| a == name).map(|i| {
+            let v = args.get(i + 1).cloned().unwrap_or_else(|| panic!("{name} needs a path"));
+            args.drain(i..=i + 1);
+            v
+        })
+    };
+    let out = option("--out");
+    let export = option("--export");
+    let separate = args.iter().any(|a| a == "--separate");
+    args.retain(|a| a != "--separate");
     let path = args.first().cloned().expect("usage: inspect <file.step|file.stl> [draft|normal|fine] [--out file]");
     let quality = step::Quality::parse(args.get(1).map(String::as_str));
     let t = std::time::Instant::now();
@@ -42,6 +49,15 @@ fn main() {
     let packed = step::pack(&model);
     if let Some(out) = &out {
         std::fs::write(out, &packed).expect("write payload");
+    }
+    if let Some(file) = &export {
+        let format = match Path::new(file).extension().and_then(|e| e.to_str()) {
+            Some("obj") => Format::Obj,
+            Some("glb") => Format::Glb,
+            _ => Format::Stl,
+        };
+        let written = mesh::write_file(Path::new(file), &model, &Selection::all(&model), format, separate);
+        println!("{file}: {:?}", written.expect("export"));
     }
 
     print_tree(&model.tree, 0);

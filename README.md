@@ -34,6 +34,18 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Export Mesh** (`⇧⌘E`, or the button next to the camera) saves all visible parts, or the
+selected ones, as a mesh. STEP files are meshed again at the quality you choose.
+
+- **STL**: one binary solid for 3D printing, or a named solid per part (written as text,
+  since a binary STL file holds only one).
+- **OBJ**: colours are stored on the vertices, so there is no separate material file.
+- **GLB** (binary glTF): with colours. Repeated parts share one mesh when kept separate.
+
+STL and OBJ don't record units, so STEP models are converted to millimetres, which slicers
+expect; GLB is in metres. A cavity always goes with its solid. Sections don't cut the
+exported mesh, and merging parts doesn't join them where they overlap.
+
 **Theme**: System (the default, which follows the operating system), Light or Dark, from
 View ▸ Theme or the last button of the toolbar.
 
@@ -145,7 +157,8 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
-| `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialog and writing |
+| `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialogs and writing |
+| `src/export-mesh.ts`, `src-tauri/src/mesh.rs` | Mesh export: options; STL, OBJ and GLB writers |
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree-search.ts` | Finding tree nodes by name (unit tested) |

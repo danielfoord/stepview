@@ -1,5 +1,6 @@
 mod export;
 pub mod mass;
+pub mod mesh;
 mod recent;
 pub mod step;
 pub mod stl;
@@ -134,6 +135,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                     &MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?,
                     &P::separator(app)?,
                     &MenuItem::with_id(app, "export-image", "Export Image…", true, Some("Shift+CmdOrCtrl+S"))?,
+                    &MenuItem::with_id(app, "export-mesh", "Export Mesh…", true, Some("Shift+CmdOrCtrl+E"))?,
                     &P::separator(app)?,
                     &MenuItem::with_id(app, "close-tab", "Close Tab", true, Some("CmdOrCtrl+W"))?,
                     &MenuItem::with_id(app, "close-window", "Close Window", true, Some("Shift+CmdOrCtrl+W"))?,
@@ -196,6 +198,7 @@ pub fn run() {
             open_model,
             take_pending_files,
             export::export_image,
+            export::export_mesh,
             recent::recent_files,
             recent::clear_recent_files,
             watch::unwatch,
@@ -204,7 +207,7 @@ pub fn run() {
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "export-image" | "close-tab" | "find" | "reload" | "theme-system" | "theme-light" | "theme-dark" => {
+        "open" | "export-image" | "export-mesh" | "close-tab" | "find" | "reload" | "theme-system" | "theme-light" | "theme-dark" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {

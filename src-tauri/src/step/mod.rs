@@ -88,6 +88,8 @@ pub struct Model {
     pub tree: Node,
     /// Shell STEP id -> mesh (None if tessellation failed outright).
     pub shells: Vec<(u64, Option<ShellMesh>)>,
+    /// Outer shell and cavity shells of every solid with cavities.
+    pub cavities: Vec<(u64, Vec<u64>)>,
     pub parse_ms: u128,
     pub mesh_ms: u128,
 }
@@ -208,6 +210,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
         originating_system,
         tree,
         shells,
+        cavities,
         parse_ms,
         mesh_ms: t1.elapsed().as_millis(),
     })

@@ -42,13 +42,7 @@ const WELD: f64 = 2e-6;
 
 pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
     let points: Vec<P> = positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
-    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in &points {
-        for i in 0..3 {
-            lo[i] = lo[i].min(p[i]);
-            hi[i] = hi[i].max(p[i]);
-        }
-    }
+    let (lo, hi) = bounds(&points);
     let size = norm(sub(hi, lo));
     // Measured from the middle, so a part far from the origin loses no precision.
     let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
@@ -81,6 +75,37 @@ pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
         exact: false,
         void: false,
     }
+}
+
+fn bounds(points: &[P]) -> (P, P) {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in points {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    (lo, hi)
+}
+
+/// The positions with those of nearly equal vertices made equal, if that is what
+/// it takes to close the mesh.
+pub fn close_seams(positions: &[f32], indices: &[u32]) -> Vec<f32> {
+    let faults = |weld: &[u32]| {
+        let (open, flipped) = edge_faults(indices, weld);
+        open + flipped
+    };
+    let exact = faults(&weld_exact(positions));
+    if exact == 0 {
+        return positions.to_vec();
+    }
+    let points: Vec<P> = positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let (lo, hi) = bounds(&points);
+    let weld = weld_close(&points, norm(sub(hi, lo)) * WELD);
+    if faults(&weld) >= exact {
+        return positions.to_vec();
+    }
+    weld.iter().flat_map(|&i| positions[i as usize * 3..][..3].iter().copied()).collect()
 }
 
 /// Counts open and flipped edges, with vertices merged as `weld` says.

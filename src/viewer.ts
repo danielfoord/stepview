@@ -30,6 +30,8 @@ export interface SceneNode {
 
 export interface MeshInfo {
   node: SceneNode;
+  /** `InstanceData.body`. */
+  body: number;
   shell: number;
   triangles: number;
   faces: number;
@@ -236,6 +238,7 @@ export class Viewer {
         }
         const info: MeshInfo = {
           node: owner,
+          body: inst.body,
           shell: inst.shell,
           triangles: sg.triangles,
           faces: sg.header.faces,

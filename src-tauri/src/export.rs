@@ -1,8 +1,12 @@
-//! Saving an image of the view. The user picks the file in a dialog opened
-//! here, so the page never decides where anything is written.
+//! Saving an image of the view, or a mesh of the model. The user picks the file
+//! in a dialog opened here, so the page never decides where anything is written.
 
+use crate::mesh::{self, Format, Selection, Written};
+use crate::step::{Progress, Quality};
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::ipc::{InvokeBody, Request};
+use tauri::Emitter;
 use tauri_plugin_dialog::DialogExt;
 
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -45,13 +49,74 @@ fn split_body(body: &[u8]) -> Result<(&str, &[u8]), String> {
 
 /// Writes the image, adding `.png` to a name typed without an extension.
 fn write_png(path: &Path, png: &[u8]) -> Result<PathBuf, String> {
-    let mut path = path.to_path_buf();
-    // Not if that names an existing file, which the dialog didn't ask about.
-    if path.extension().is_none() && !path.with_extension("png").exists() {
-        path.set_extension("png");
-    }
+    let path = with_extension(path, "png");
     std::fs::write(&path, png).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     Ok(path)
+}
+
+/// Adds the extension to a name typed without one, unless that names an existing
+/// file, which the dialog didn't ask about.
+fn with_extension(path: &Path, extension: &str) -> PathBuf {
+    let full = path.with_extension(extension);
+    if path.extension().is_some() || full.exists() {
+        path.to_path_buf()
+    } else {
+        full
+    }
+}
+
+#[derive(Deserialize)]
+pub struct MeshOptions {
+    format: Format,
+    /// Tessellation quality for STEP files.
+    quality: String,
+    /// Keep the parts apart instead of merging them into one mesh.
+    separate: bool,
+    /// The bodies to write, numbered as in the payload.
+    bodies: Vec<usize>,
+    /// How many bodies the model on screen has.
+    total: usize,
+}
+
+#[derive(Serialize)]
+pub struct MeshExport {
+    path: String,
+    #[serde(flatten)]
+    written: Written,
+}
+
+/// Asks where to save, then loads the model again at the given quality and
+/// writes the chosen bodies. Returns `None` if the user cancelled.
+#[tauri::command]
+pub async fn export_mesh(window: tauri::WebviewWindow, path: String, name: String, options: MeshOptions) -> Result<Option<MeshExport>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let extension = options.format.extension();
+        let picked = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Export Mesh")
+            .set_file_name(name)
+            .add_filter(extension.to_ascii_uppercase(), &[extension])
+            .blocking_save_file();
+        let Some(target) = picked else { return Ok(None) };
+        let target = target.into_path().map_err(|e| format!("Could not save there: {e}"))?;
+        let target = with_extension(&target, extension);
+        let emit = |p: Progress| {
+            let _ = window.emit("export-progress", p);
+        };
+        convert(Path::new(&path), &target, options, &emit).map(Some)
+    })
+    .await
+    .map_err(|e| format!("Export crashed: {e}"))?
+}
+
+fn convert(source: &Path, target: &Path, options: MeshOptions, progress: &(dyn Fn(Progress) + Sync)) -> Result<MeshExport, String> {
+    let model = crate::load_model(source, Quality::parse(Some(&options.quality)), progress)?;
+    progress(Progress::Packing);
+    let selection = Selection { bodies: options.bodies.into_iter().collect(), total: options.total };
+    let written = mesh::write_file(target, &model, &selection, options.format, options.separate)?;
+    Ok(MeshExport { path: target.to_string_lossy().into_owned(), written })
 }
 
 #[cfg(test)]
@@ -100,6 +165,25 @@ mod tests {
         std::fs::write(d.join("view.png"), "mine").unwrap();
         assert_eq!(write_png(&d.join("view"), &png()).unwrap(), d.join("view"));
         assert_eq!(std::fs::read(d.join("view.png")).unwrap(), b"mine");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// With the options as the page sends them (src/export-mesh.ts).
+    #[test]
+    fn exports_a_mesh_at_the_chosen_quality() {
+        let d = dir("export-mesh");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/hollow-box-and-rod.step");
+        let run = |quality: &str, format: &str| {
+            let options = serde_json::json!({ "format": format, "quality": quality, "separate": false, "bodies": [0, 1, 2], "total": 3 });
+            let target = d.join(format!("{quality}.{format}"));
+            let done = convert(&source, &target, serde_json::from_value(options).unwrap(), &|_| {}).unwrap();
+            assert!(std::fs::metadata(&target).unwrap().len() > 1000);
+            let done = serde_json::to_value(done).unwrap();
+            assert_eq!((&done["path"], &done["parts"], &done["missing"]), (&target.to_string_lossy().into(), &2.into(), &0.into()));
+            done["triangles"].as_u64().unwrap()
+        };
+        assert!(run("draft", "stl") < run("fine", "obj"));
+        assert_eq!(run("fine", "glb"), run("fine", "stl"));
         std::fs::remove_dir_all(d).unwrap();
     }
 

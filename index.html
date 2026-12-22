@@ -51,6 +51,9 @@
       <button id="btn-export" title="Export an image of the view (⇧⌘S)" aria-label="Export image" disabled>
         <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
       </button>
+      <button id="btn-export-mesh" title="Export as STL, OBJ or GLB (⇧⌘E)" aria-label="Export mesh" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M8 10.5l4 4 4-4M4 15v5h16v-5"/></svg>
+      </button>
 
       <div class="spacer"></div>
 
@@ -144,6 +147,38 @@
         <div class="dialog-actions">
           <button id="export-cancel" type="button">Cancel</button>
           <button class="primary">Export…</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="export-mesh" class="dialog" aria-labelledby="export-mesh-title">
+      <form id="export-mesh-form" method="dialog">
+        <h2 id="export-mesh-title">Export mesh</h2>
+        <label class="field"><span>Parts</span>
+          <select id="mesh-parts">
+            <option value="visible"></option>
+            <option value="selected"></option>
+          </select>
+        </label>
+        <label class="field"><span>Format</span>
+          <select id="mesh-format">
+            <option value="stl">STL</option>
+            <option value="obj">OBJ</option>
+            <option value="glb">GLB (binary glTF)</option>
+          </select>
+        </label>
+        <label class="field" id="mesh-quality-field"><span>Quality</span>
+          <select id="mesh-quality">
+            <option value="draft">Draft</option>
+            <option value="normal">Normal</option>
+            <option value="fine">Fine</option>
+          </select>
+        </label>
+        <label class="check"><input id="mesh-separate" type="checkbox" /> Keep parts separate</label>
+        <p id="mesh-note" class="muted note"></p>
+        <div class="dialog-actions">
+          <button id="export-mesh-cancel" type="button">Cancel</button>
+          <button id="export-mesh-ok" class="primary">Export…</button>
         </div>
       </form>
     </dialog>

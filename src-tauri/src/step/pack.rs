@@ -25,6 +25,8 @@ struct Header<'a> {
     parse_ms: u128,
     mesh_ms: u128,
     failed_shells: usize,
+    /// How many bodies the tree has, with those that failed.
+    bodies: usize,
     shells: Vec<ShellHeader<'a>>,
     tree: TreeNode,
 }
@@ -56,6 +58,8 @@ struct TreeNode {
 
 #[derive(Serialize)]
 struct Instance {
+    /// Its number in [`Node::for_each_body`], for exporting it.
+    body: usize,
     shell: usize,
     name: String,
     matrix: [f64; 16],
@@ -100,6 +104,8 @@ pub fn pack(model: &Model) -> Vec<u8> {
         shells.push(shell_header(*id, m, &mut blob));
     }
 
+    let mut bodies = 0;
+    let tree = tree_node(&model.tree, &index_of, &mut bodies);
     let header = Header {
         format: model.format,
         file_name: &model.file_name,
@@ -109,8 +115,9 @@ pub fn pack(model: &Model) -> Vec<u8> {
         parse_ms: model.parse_ms,
         mesh_ms: model.mesh_ms,
         failed_shells,
+        bodies,
         shells,
-        tree: tree_node(&model.tree, &index_of),
+        tree,
     };
     let json = serde_json::to_vec(&header).expect("header serialises");
 
@@ -144,20 +151,26 @@ fn shell_header<'a>(step_id: u64, m: &'a ShellMesh, blob: &mut Blob) -> ShellHea
     }
 }
 
-fn tree_node(n: &Node, index_of: &HashMap<u64, usize>) -> TreeNode {
+/// `next` numbers the bodies in the order of [`Node::for_each_body`]: a node's own first.
+fn tree_node(n: &Node, index_of: &HashMap<u64, usize>, next: &mut usize) -> TreeNode {
+    let first = *next;
+    *next += n.bodies.len();
+    let instances = n
+        .bodies
+        .iter()
+        .enumerate()
+        .filter_map(|(i, b)| {
+            Some(Instance {
+                body: first + i,
+                shell: *index_of.get(&b.shell)?,
+                name: b.name.clone(),
+                matrix: b.xform.to_column_major(),
+            })
+        })
+        .collect();
     TreeNode {
         name: n.name.clone(),
-        children: n.children.iter().map(|c| tree_node(c, index_of)).collect(),
-        instances: n
-            .bodies
-            .iter()
-            .filter_map(|b| {
-                Some(Instance {
-                    shell: *index_of.get(&b.shell)?,
-                    name: b.name.clone(),
-                    matrix: b.xform.to_column_major(),
-                })
-            })
-            .collect(),
+        children: n.children.iter().map(|c| tree_node(c, index_of, next)).collect(),
+        instances,
     }
 }

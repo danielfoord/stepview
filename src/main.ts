@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
 import { composeImage, imageName, saveImage } from "./export-image";
+import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
 import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
@@ -678,6 +679,7 @@ function syncToolbar() {
   toggle("#btn-section", viewer.sectionOn);
   stopPickingPlane();
   $<HTMLButtonElement>("#btn-export").disabled = !active?.scene;
+  syncMeshButton();
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
   // Quality changes reload the current file, so wait until it has loaded.
@@ -829,7 +831,7 @@ const exportDialog = $<HTMLDialogElement>("#export");
 const exportGrid = $<HTMLInputElement>("#export-grid");
 
 function showExport() {
-  if (!active?.scene || exportDialog.open) return;
+  if (!active?.scene || dialogOpen()) return;
   const { x, y } = viewer.size;
   for (const o of $<HTMLSelectElement>("#export-scale").options) {
     const s = Number(o.value);
@@ -856,10 +858,89 @@ $("#btn-export").addEventListener("click", showExport);
 $("#export-cancel").addEventListener("click", () => exportDialog.close());
 $("#export-form").addEventListener("submit", exportImage);
 
+// ------------------------------------------------------------- export mesh
+
+const meshDialog = $<HTMLDialogElement>("#export-mesh");
+const meshParts = $<HTMLSelectElement>("#mesh-parts");
+const meshFormat = $<HTMLSelectElement>("#mesh-format");
+const meshQuality = $<HTMLSelectElement>("#mesh-quality");
+const meshSeparate = $<HTMLInputElement>("#mesh-separate");
+/** One export at a time. */
+let exportingMesh = false;
+const dialogOpen = () => exportDialog.open || meshDialog.open;
+
+function syncMeshButton() {
+  $<HTMLButtonElement>("#btn-export-mesh").disabled = !active?.scene || exportingMesh;
+}
+
+function meshBodies(which: string): number[] {
+  const r = root();
+  if (!r) return [];
+  const meshes = which === "selected" ? viewer.selection : collectMeshes(r).filter((m) => m.visible);
+  return meshes.map((m) => (m.userData as MeshInfo).body);
+}
+
+function showMeshExport() {
+  if (!active?.scene || dialogOpen() || exportingMesh) return;
+  if (active.stale) {
+    toast(`${active.name} has changed on disk. Reload it, then export.`, true);
+    return;
+  }
+  for (const o of meshParts.options) {
+    const n = meshBodies(o.value).length;
+    o.textContent = `${o.value === "visible" ? "All visible" : "Selected"} (${fmt.format(n)} ${n === 1 ? "body" : "bodies"})`;
+    o.disabled = !n;
+  }
+  meshParts.value = meshParts.options[0].disabled ? "selected" : "visible";
+  $("#mesh-quality-field").hidden = isStlTab(active);
+  meshQuality.value = active.quality;
+  syncMeshDialog();
+  meshDialog.showModal();
+}
+
+function syncMeshDialog() {
+  $("#mesh-note").textContent = meshNote(meshFormat.value as MeshFormat, meshSeparate.checked, active?.model?.header.units ?? null);
+  $<HTMLButtonElement>("#export-mesh-ok").disabled = !meshBodies(meshParts.value).length;
+}
+
+async function exportMesh() {
+  if (!active?.model || exportingMesh) return;
+  const { path, name, model } = active;
+  const format = meshFormat.value as MeshFormat;
+  exportingMesh = true;
+  syncMeshButton();
+  try {
+    const written = await saveMesh(path, meshName(name, format), {
+      format,
+      quality: meshQuality.value,
+      separate: meshSeparate.checked,
+      bodies: meshBodies(meshParts.value),
+      total: model.header.bodies,
+    });
+    if (written) toast(meshSummary(written));
+  } catch (e) {
+    toast(`Could not export the mesh: ${e instanceof Error ? e.message : e}`, true);
+  } finally {
+    exportingMesh = false;
+    syncMeshButton();
+  }
+}
+
+listen<Progress>("export-progress", ({ payload }) => {
+  if (!exportingMesh) return;
+  const share = payload.stage === "meshing" && payload.total ? ` ${Math.round((payload.done / payload.total) * 100)}%` : "";
+  toast(payload.stage === "packing" ? "Exporting: writing the file…" : `Exporting: ${payload.stage}…${share}`, false, true);
+});
+
+$("#btn-export-mesh").addEventListener("click", showMeshExport);
+$("#export-mesh-cancel").addEventListener("click", () => meshDialog.close());
+$("#export-mesh-form").addEventListener("submit", exportMesh);
+$("#export-mesh-form").addEventListener("change", syncMeshDialog);
+
 // ---------------------------------------------------------------- keyboard
 
 window.addEventListener("keydown", (e) => {
-  if (exportDialog.open) return;
+  if (dialogOpen()) return;
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.toLowerCase();
 
@@ -894,6 +975,11 @@ window.addEventListener("keydown", (e) => {
   if (!nativeMenu && mod && e.shiftKey && key === "s") {
     e.preventDefault();
     showExport();
+    return;
+  }
+  if (!nativeMenu && mod && e.shiftKey && key === "e") {
+    e.preventDefault();
+    showMeshExport();
     return;
   }
   if (!nativeMenu && mod && !e.shiftKey && key === "r") {
@@ -968,9 +1054,10 @@ window.addEventListener("keydown", (e) => {
 listen<string>("menu", ({ payload }) => {
   const choice = payload.replace("theme-", "");
   if (isTheme(choice)) setTheme(choice);
-  if (exportDialog.open) return;
+  if (dialogOpen()) return;
   if (payload === "open") chooseFiles();
   else if (payload === "export-image") showExport();
+  else if (payload === "export-mesh") showMeshExport();
   else if (payload === "find") focusSearch();
   else if (payload === "reload" && active) reload(active, false);
   else if (payload === "close-tab" && active) closeTab(active);
@@ -1005,13 +1092,14 @@ appWindow.onDragDropEvent(({ payload }) => {
 // ------------------------------------------------------------------- toast
 
 let toastTimer = 0;
-function toast(msg: string, error = false) {
+/** `busy` keeps the message up until the next one. */
+function toast(msg: string, error = false, busy = false) {
   const t = $("#toast");
   t.textContent = msg;
   t.classList.toggle("error", error);
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (t.hidden = true), error ? 9000 : 5000);
+  if (!busy) toastTimer = window.setTimeout(() => (t.hidden = true), error ? 9000 : 5000);
 }
 $("#toast").addEventListener("click", () => ($("#toast").hidden = true));
 

@@ -24,6 +24,8 @@ export interface ShellHeader {
 }
 
 export interface InstanceData {
+  /** Its number for exporting; counts bodies that failed too. */
+  body: number;
   shell: number;
   name: string;
   matrix: number[];
@@ -45,6 +47,8 @@ export interface ModelHeader {
   parseMs: number;
   meshMs: number;
   failedShells: number;
+  /** Bodies in the file, with those that failed. */
+  bodies: number;
   shells: ShellHeader[];
   tree: TreeData;
 }

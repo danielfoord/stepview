@@ -95,6 +95,7 @@ pub fn load(path: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Model, 
         originating_system: parsed.header,
         tree: Node { name: file_name, children: Vec::new(), bodies },
         shells: meshes.into_iter().enumerate().map(|(i, m)| (i as u64 + 1, m)).collect(),
+        cavities: Vec::new(),
         parse_ms,
         mesh_ms,
     })
