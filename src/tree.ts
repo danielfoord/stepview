@@ -27,7 +27,8 @@ export class TreeView {
   onSelect: (n: SceneNode) => void = () => {};
   onToggle: (n: SceneNode, visible: boolean) => void = () => {};
   onFocus: (n: SceneNode) => void = () => {};
-  onIsolate: (n: SceneNode) => void = () => {};
+  /** A right click, with its page position. */
+  onMenu: (n: SceneNode, x: number, y: number) => void = () => {};
 
   constructor(private host: HTMLElement) {}
 
@@ -140,6 +141,11 @@ export class TreeView {
     if (nodes.length) this.rows.get(nodes[0])?.el.querySelector(".row")?.scrollIntoView({ block: "nearest" });
   }
 
+  /** Marks the rows that a menu is open for. */
+  mark(nodes: SceneNode[]) {
+    for (const [node, row] of this.rows) row.el.classList.toggle("menu-open", nodes.includes(node));
+  }
+
   private expand(node: SceneNode) {
     const row = this.rows.get(node);
     if (!row || row.expanded || !node.children.length) return;
@@ -207,7 +213,7 @@ export class TreeView {
     });
     row.addEventListener("contextmenu", (e) => {
       e.preventDefault();
-      this.onIsolate(node);
+      this.onMenu(node, e.clientX, e.clientY);
     });
 
     li.append(row);

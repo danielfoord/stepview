@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
+import { type Appearance, common, isOriginal } from "./appearance";
 import { composeImage, imageName, saveImage } from "./export-image";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
@@ -13,6 +14,7 @@ import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
 import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
+import { type MenuTarget, TreeMenu } from "./tree-menu";
 import { matchTrees } from "./tree-match";
 import { labelOf } from "./tree-search";
 import {
@@ -94,7 +96,7 @@ function addTab(path: string): Tab {
   tree.onSelect = (n) => viewer.select([n]);
   tree.onToggle = (n, v) => setVisible([n], v);
   tree.onFocus = (n) => viewer.fit(undefined, true, collectMeshes(n));
-  tree.onIsolate = (n) => isolate([n]);
+  tree.onMenu = showTreeMenu;
 
   const el = document.createElement("div");
   el.className = "tab";
@@ -182,6 +184,7 @@ function renderTabs() {
 }
 
 function activate(tab: Tab | null) {
+  treeMenu.close();
   if (active && active !== tab) {
     active.treeScroll = $("#tree").scrollTop;
     active.treeHost.hidden = true;
@@ -295,7 +298,7 @@ async function load(tab: Tab) {
     tab.scene = scene;
     tab.loadMs = performance.now() - t0;
     if (old?.root && scene.root) {
-      keepTreeState(tab, matchTrees(old.root, scene.root));
+      keepTreeState(tab, old, matchTrees(old.root, scene.root));
     } else {
       tab.selNodes = [];
       tab.selMesh = null;
@@ -343,10 +346,18 @@ function reload(tab: Tab, quiet: boolean) {
   pump();
 }
 
-/** Carries what is hidden, selected and open over to the nodes of a reloaded model. */
-function keepTreeState(tab: Tab, pairs: Map<SceneNode, SceneNode>) {
+/** Carries what is hidden, recoloured, selected and open over to the nodes of a reloaded model. */
+function keepTreeState(tab: Tab, old: ModelScene, pairs: Map<SceneNode, SceneNode>) {
   const same = (nodes: SceneNode[]) => nodes.flatMap((n) => pairs.get(n) ?? []);
   for (const [from, to] of pairs) if (!from.visible) viewer.setNodeVisible(to, false);
+  const looks: [THREE.Mesh, Appearance][] = [];
+  for (const [from, to] of pairs) {
+    from.meshes.forEach((m, i) => {
+      const look = old.looks.get(m);
+      if (look && to.meshes[i]) looks.push([to.meshes[i], look]);
+    });
+  }
+  viewer.setAppearance(looks, tab.scene!);
   const mesh = tab.selMesh ? (tab.selNodes[0]?.meshes.indexOf(tab.selMesh) ?? -1) : -1;
   const open = same(tab.tree.openNodes);
   if (tab === active) tab.treeScroll = $("#tree").scrollTop;
@@ -580,9 +591,10 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
   for (let p = one?.parent; p; p = p.parent) path.unshift(p.name);
   const header = active?.model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
   const stlModel = active?.model?.header.format === "stl";
-  const color = header?.color
-    ? "#" + new THREE.Color().setRGB(...header.color, THREE.SRGBColorSpace).getHexString()
-    : null;
+  const look = common(meshes.map((m) => viewer.appearanceOf(m)));
+  const color =
+    look.color ??
+    (header?.color ? "#" + new THREE.Color().setRGB(...header.color, THREE.SRGBColorSpace).getHexString() : null);
 
   const title = document.createElement("div");
   title.className = "sel-title";
@@ -609,6 +621,7 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
     ["B-rep faces", stlModel ? null : faces],
     ["Triangles", tris],
     ["Failed faces", failed || null],
+    ["Transparency", look.opacity !== null && look.opacity < 1 ? `${Math.round((1 - look.opacity) * 100)}%` : null],
     ["STEP shell", !stlModel && meshes.length === 1 && header ? `#${header.stepId}` : null],
   ]);
   if (color && meshes.length === 1) {
@@ -718,6 +731,43 @@ function showAll() {
   viewer.showAll(r);
   active?.tree.refresh();
   renderStats();
+}
+
+// -------------------------------------------------------------- tree menu
+
+const treeMenu = new TreeMenu();
+
+/** The menu of a row; for all selected parts if it is one of them. */
+function showTreeMenu(node: SceneNode, x: number, y: number) {
+  const tab = active;
+  if (!tab) return;
+  const nodes = tab.selNodes.includes(node) ? tab.selNodes : [node];
+  const meshes = [...new Set(nodes.flatMap((n) => collectMeshes(n)))];
+  const target = (): MenuTarget => {
+    const looks = meshes.map((m) => viewer.appearanceOf(m));
+    return {
+      title: nodes.length === 1 ? labelOf(node) : `${fmt.format(nodes.length)} selected`,
+      visible: nodes.some((n) => n.visible),
+      look: common(looks),
+      changed: !looks.every(isOriginal),
+    };
+  };
+  treeMenu.open(x, y, target(), {
+    isolate: () => isolate(nodes),
+    setVisible: (v) => setVisible(nodes, v),
+    setLook: (change) => {
+      viewer.setAppearance(meshes.map((m) => [m, { ...viewer.appearanceOf(m), ...change }]));
+      renderSelection(tab.selNodes, tab.selMesh);
+      return target();
+    },
+    closed: () => {
+      tab.tree.mark([]);
+      viewer.setSelectionShown(true);
+    },
+  });
+  tab.tree.mark(nodes);
+  // The selection colour would hide the one being chosen.
+  viewer.setSelectionShown(false);
 }
 
 // ----------------------------------------------------------------- toolbar
@@ -1007,6 +1057,13 @@ $("#export-mesh-form").addEventListener("change", syncMeshDialog);
 
 window.addEventListener("keydown", (e) => {
   if (dialogOpen()) return;
+  if (treeMenu.isOpen) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      treeMenu.close();
+    }
+    return;
+  }
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.toLowerCase();
 
@@ -1086,6 +1143,9 @@ window.addEventListener("keydown", (e) => {
       break;
     case "x":
       setMode(viewer.mode === "xray" ? "shaded-edges" : "xray");
+      break;
+    case "w":
+      setMode(viewer.mode === "wireframe" ? "shaded-edges" : "wireframe");
       break;
     case "g":
       viewer.setGrid(toggle("#btn-grid"));

@@ -221,6 +221,11 @@ button.toggle.on,
 .brand span {
   color: var(--text);
 }
+@media (max-width: 1430px) {
+  .brand span {
+    display: none;
+  }
+}
 .brand svg {
   width: 20px;
   height: 20px;
@@ -495,6 +500,9 @@ main {
 .tree li.selected > .row {
   background: var(--select-soft);
   border-left-color: var(--select);
+}
+.tree li.menu-open > .row {
+  background: var(--on);
 }
 .tree .twisty {
   width: 14px;
@@ -787,6 +795,64 @@ main {
   border-radius: 10px;
   box-shadow: 0 8px 24px var(--shadow);
 }
+.tree-menu {
+  position: fixed;
+  z-index: 10;
+  flex-direction: column;
+  align-items: stretch;
+  width: 232px;
+  padding: 10px;
+}
+.tree-menu-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tree-menu-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tree-menu button {
+  justify-content: center;
+}
+.tree-menu .colors {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.tree-menu .color {
+  height: 24px;
+  padding: 0;
+  border-color: var(--swatch-line);
+}
+.tree-menu .color[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tree-menu label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tree-menu input[type="color"] {
+  width: 44px;
+  height: 24px;
+  padding: 0;
+}
+.tree-menu input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.tree-menu output {
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .section-bar {
   align-items: flex-end;
   top: 12px;

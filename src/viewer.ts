@@ -4,6 +4,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { type Appearance, ORIGINAL, isOriginal, shownOpacity } from "./appearance";
 import { Caps, type CapLook } from "./caps";
 import type { DecodedModel, TreeData } from "./model";
 import {
@@ -42,7 +43,7 @@ export interface MeshInfo {
   failedFaces: number;
 }
 
-export type DisplayMode = "shaded-edges" | "shaded" | "edges" | "xray";
+export type DisplayMode = "shaded-edges" | "shaded" | "edges" | "wireframe" | "xray";
 export type ViewName = "iso" | "front" | "back" | "top" | "bottom" | "left" | "right";
 
 /** A spot on the model. */
@@ -71,6 +72,11 @@ export class ModelScene {
   readonly group = new THREE.Group();
   readonly materials = new Map<string, THREE.MeshStandardMaterial>();
   readonly highlight = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  /** What each mesh is drawn with when it isn't selected: its material from the file, or a changed one. */
+  readonly base = new Map<THREE.Mesh, THREE.MeshStandardMaterial>();
+  readonly original = new Map<THREE.Mesh, THREE.MeshStandardMaterial>();
+  /** Bodies that the user gave another look. */
+  readonly looks = new Map<THREE.Mesh, Appearance>();
   readonly geometries: THREE.BufferGeometry[] = [];
   readonly meshes: THREE.Mesh[] = [];
   readonly selected = new Set<THREE.Mesh>();
@@ -105,6 +111,8 @@ export class Viewer {
   private active = this.none;
   private grid: THREE.GridHelper | null = null;
   private edgeMaterial: THREE.LineBasicMaterial;
+  /** Triangle edges in the wireframe mode, of other and of selected parts. */
+  private wireMaterials: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
   private problemMaterials: Record<EdgeKind, LineMaterial>;
   private raycaster = new THREE.Raycaster();
   /** Bumped to cancel a running camera animation. */
@@ -124,6 +132,8 @@ export class Viewer {
   showGrid = true;
   /** Whether edges found by the mesh check are marked. */
   showProblems = false;
+  /** Whether selected parts stand out. */
+  private showSelection = true;
   /** Empty when the selection is cleared; `mesh` when one body of a node was clicked. */
   onSelect: (nodes: SceneNode[], mesh: THREE.Mesh | null) => void = () => {};
   /** While set, clicks in the viewport go here instead of selecting. */
@@ -170,6 +180,12 @@ export class Viewer {
       transparent: true,
       opacity: 0.75,
     });
+
+    // Double-sided for picking, which goes by the material that is showing.
+    const wire = (color: THREE.ColorRepresentation, opacity: number) =>
+      new THREE.MeshBasicMaterial({ color, opacity, transparent: true, wireframe: true, depthWrite: false, side: THREE.DoubleSide });
+    this.wireMaterials = [wire(colors.wire, 0.6), wire(SELECT_COLOR, 1)];
+    this.clipped.push(...this.wireMaterials);
 
     // Over everything else, or most would be hidden by the model.
     const problem = () => new LineMaterial({ linewidth: 3.5, depthTest: false, transparent: true, toneMapped: false });
@@ -244,8 +260,12 @@ export class Viewer {
       const makeMesh = (inst: TreeData["instances"][number], owner: SceneNode) => {
         const sg = shellGeo[inst.shell];
         if (!sg) return;
-        const mat = this.material(scene, sg.header.color, !!model.shells[inst.shell].colors);
+        const rgb = sg.header.color;
+        const color = rgb && new THREE.Color().setRGB(...rgb, THREE.SRGBColorSpace);
+        const mat = this.material(scene, color, !!model.shells[inst.shell].colors);
         const mesh = new THREE.Mesh(sg.g, mat);
+        scene.original.set(mesh, mat);
+        scene.base.set(mesh, mat);
         mesh.matrixAutoUpdate = false;
         mesh.matrix.fromArray(inst.matrix);
         if (sg.edges) {
@@ -348,6 +368,9 @@ export class Viewer {
     scene.geometries.length = 0;
     scene.materials.clear();
     scene.highlight.clear();
+    scene.base.clear();
+    scene.original.clear();
+    scene.looks.clear();
     scene.selected.clear();
     scene.solids = [];
     scene.capColors.clear();
@@ -407,11 +430,11 @@ export class Viewer {
     return this.modelBox.clone();
   }
 
-  private material(scene: ModelScene, color: [number, number, number] | null, vertexColors: boolean) {
-    const c = color ? new THREE.Color().setRGB(color[0], color[1], color[2], THREE.SRGBColorSpace) : new THREE.Color(this.colors.part);
+  private material(scene: ModelScene, color: THREE.Color | null, vertexColors: boolean, opacity = 1) {
+    const c = color ?? new THREE.Color(this.colors.part);
     // Parts without a colour change it with the theme, so they don't share a material.
     const plain = !color && !vertexColors;
-    const key = `${plain ? "plain" : c.getHexString()}|${vertexColors}`;
+    const key = `${plain ? "plain" : c.getHexString()}|${vertexColors}|${opacity}`;
     let m = scene.materials.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
@@ -424,10 +447,56 @@ export class Viewer {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
-      m.userData.plain = plain;
+      m.userData = { plain, opacity };
       scene.materials.set(key, m);
     }
     return m;
+  }
+
+  // ----------------------------------------------------------- appearance
+
+  /** How a body is set to look. */
+  appearanceOf(mesh: THREE.Mesh, scene = this.active): Appearance {
+    return scene.looks.get(mesh) ?? ORIGINAL;
+  }
+
+  /** Gives bodies of a scene (default: the one shown) another look. */
+  setAppearance(looks: Iterable<[THREE.Mesh, Appearance]>, scene = this.active) {
+    for (const [mesh, look] of looks) {
+      const original = scene.original.get(mesh);
+      if (!original) continue;
+      if (isOriginal(look)) {
+        scene.looks.delete(mesh);
+        scene.base.set(mesh, original);
+        continue;
+      }
+      scene.looks.set(mesh, look);
+      const vertexColors = !look.color && original.vertexColors;
+      const color = look.color ? new THREE.Color(look.color) : original.userData.plain || vertexColors ? null : original.color;
+      scene.base.set(mesh, this.material(scene, color, vertexColors, look.opacity));
+    }
+    // Trying out colours would otherwise leave a material behind for each.
+    const used = new Set([...scene.base.values(), ...scene.original.values()]);
+    for (const [key, m] of scene.materials) {
+      if (used.has(m)) continue;
+      scene.materials.delete(key);
+      scene.highlight.get(m)?.dispose();
+      scene.highlight.delete(m);
+      m.dispose();
+    }
+    if (scene !== this.active) return; // showing it does the rest
+    this.applyMode();
+    this.setSection(this.section.on); // cuts new materials too
+  }
+
+  /** Turns the selection colour off, to see a part as it is. */
+  setSelectionShown(on: boolean) {
+    this.showSelection = on;
+    this.applyMode();
+  }
+
+  private isLit(mesh: THREE.Mesh) {
+    return this.showSelection && this.selected.has(mesh);
   }
 
   private problemGeometries(check: Check, lines: Float32Array) {
@@ -495,23 +564,23 @@ export class Viewer {
 
   private applyMode() {
     const xray = this.mode === "xray";
+    const wireframe = this.mode === "wireframe";
     const surfaces = this.mode !== "edges";
-    const edges = this.mode !== "shaded";
+    const edges = this.mode !== "shaded" && !wireframe;
     for (const m of this.allMaterials()) {
-      m.transparent = xray;
-      m.opacity = xray ? 0.22 : 1;
-      m.depthWrite = !xray;
+      m.opacity = shownOpacity(m.userData.opacity, xray);
+      m.transparent = m.opacity < 1;
+      m.colorWrite = surfaces;
+      m.depthWrite = surfaces && !m.transparent;
       m.needsUpdate = true;
     }
     this.edgeMaterial.opacity = xray ? 0.45 : this.mode === "edges" ? 0.95 : 0.75;
     this.edgeMaterial.color.set(this.mode === "edges" ? this.colors.wire : this.colors.edge);
+    this.wireMaterials[0].color.set(this.colors.wire);
     for (const mesh of this.meshes) {
-      (mesh.material as THREE.Material).visible = true;
-      mesh.material = this.selected.has(mesh)
-        ? this.highlightOf(this.baseOf(mesh))
-        : this.baseOf(mesh);
-      (mesh.material as THREE.Material).colorWrite = surfaces;
-      (mesh.material as THREE.Material).depthWrite = surfaces && !xray;
+      const lit = this.isLit(mesh);
+      if (wireframe) mesh.material = this.wireMaterials[lit ? 1 : 0];
+      else mesh.material = lit ? this.highlightOf(this.baseOf(mesh)) : this.baseOf(mesh);
       const lines = mesh.getObjectByName("edges");
       if (lines) lines.visible = edges;
       const problems = mesh.getObjectByName(PROBLEMS);
@@ -522,9 +591,7 @@ export class Viewer {
   }
 
   private baseOf(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
-    const m = mesh.material as THREE.MeshStandardMaterial;
-    for (const [base, h] of this.active.highlight) if (h === m) return base as THREE.MeshStandardMaterial;
-    return m;
+    return this.active.base.get(mesh)!;
   }
 
   setGrid(on: boolean) {
@@ -602,14 +669,21 @@ export class Viewer {
     return this.clipPlanes.length > 0 && (this.mode === "shaded" || this.mode === "shaded-edges");
   }
 
+  /** Whether a cut solid is filled; see-through ones are not, as in X-ray. */
+  private isFilled(solid: Solid) {
+    const { mesh } = solid[0];
+    return mesh.visible && this.appearanceOf(mesh).opacity === 1;
+  }
+
   private updateCaps() {
     this.capsChanged = false;
     const looks: CapLook[] = [];
     this.active.solids.forEach((solid, hatch) => {
+      if (!this.isFilled(solid)) return;
       const { mesh } = solid[0];
-      if (!mesh.visible) return;
-      const color = (this.active.capColors.get(mesh) ?? this.baseOf(mesh).color).clone();
-      if (this.selected.has(mesh)) color.lerp(SELECT_COLOR, 0.6);
+      const base = this.baseOf(mesh);
+      const color = ((base.vertexColors && this.active.capColors.get(mesh)) || base.color).clone();
+      if (this.isLit(mesh)) color.lerp(SELECT_COLOR, 0.6);
       looks.push({ solid, color, hatch });
     });
     this.caps.set(looks);
@@ -758,12 +832,8 @@ export class Viewer {
   // ------------------------------------------------------------ selection
 
   select(nodes: SceneNode[], mesh: THREE.Mesh | null = null) {
-    for (const m of this.selected) m.material = this.baseOf(m);
     this.selected.clear();
-    const add = (m: THREE.Mesh) => {
-      this.selected.add(m);
-      m.material = this.highlightOf(this.baseOf(m));
-    };
+    const add = (m: THREE.Mesh) => this.selected.add(m);
     if (mesh) add(mesh);
     else nodes.forEach((n) => collectMeshes(n).forEach(add));
     this.applyMode();
@@ -831,7 +901,7 @@ export class Viewer {
     this.raycaster.setFromCamera(ndc, this.camera);
     if (this.capped) {
       const e = entry(this.raycaster.ray, this.clipPlanes);
-      const solid = e && this.active.solids.find((s) => s[0].mesh.visible && isInside(this.raycaster, e.distance, s));
+      const solid = e && this.active.solids.find((s) => this.isFilled(s) && isInside(this.raycaster, e.distance, s));
       if (solid) {
         const point = this.raycaster.ray.at(e.distance, new THREE.Vector3());
         return { distance: e.distance, point, object: solid[0].mesh, cap: e.plane };
@@ -856,7 +926,7 @@ export class Viewer {
     if (this.capped) {
       const e = entry(this.raycaster.ray, this.clipPlanes);
       const solid = this.active.solids.find((s) => s.some((l) => l.mesh === mesh));
-      if (e && solid && e.distance < depth - tol && isInside(this.raycaster, e.distance, solid)) return true;
+      if (e && solid && this.isFilled(solid) && e.distance < depth - tol && isInside(this.raycaster, e.distance, solid)) return true;
     }
     return this.raycaster
       .intersectObject(mesh, false)

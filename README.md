@@ -13,11 +13,19 @@ meshes, built with Rust + Tauri 2 and a three.js frontend.
   and rendered with three.js using shared geometry per unique body.
 
 Features: model tree with show/hide/isolate, click-to-select with properties,
-shaded/edges/X-ray modes, section planes, ortho/perspective, standard views,
+shaded/edges/wireframe/X-ray modes, section planes, ortho/perspective, standard views,
 drag & drop, ⌘O, "Open With…" / CLI file arguments, draft/normal/fine tessellation.
 
+**Appearance**: right-click a part or assembly in the tree to give it another colour, make it
+see-through or reset it; the root row does so for the whole model, and a selected row for the
+whole selection. The menu also isolates, hides and shows. This is per tab, survives a reload,
+and is not saved to the file; exported images show it, exported meshes keep the file's colours.
+
+**Wireframe** (`W`) shows the edges of the triangles that the model is drawn with, where Edges
+shows those between CAD faces.
+
 **Section** (`S`): cut the model with up to three planes, each across X, Y or Z or along a face
-you click. Cut solids are filled and hatched; open meshes stay hollow.
+you click. Cut solids are filled and hatched; open meshes and see-through parts stay hollow.
 
 **Measure** (`M`): click a face, edge or corner to inspect it, then a second one to measure
 between them. The pointer snaps to corners and edges.
@@ -51,7 +59,7 @@ View ▸ Theme or the last button of the toolbar.
 
 **Reload on change**: when an open file changes on disk, as when exporting it again from CAD,
 its tab reloads and keeps the camera, section, display mode, search, and what is hidden,
-selected and open in the tree (matched by name). Auto-reload in the Model panel turns this
+recoloured, selected and open in the tree (matched by name). Auto-reload in the Model panel turns this
 off; a changed file then gets a dot on its tab, and `⌘R` reloads it.
 
 **Recent files**: the last 10 are listed under File ▸ Open Recent, on the empty screen and in
@@ -131,9 +139,9 @@ right-click → Open, or allow it under System Settings → Privacy & Security. 
 that opens with no warning, sign with a Developer ID certificate and notarize (see
 Tauri's macOS signing guide).
 
-Keyboard: `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `X` X-ray,
+Keyboard: `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `W` wireframe, `X` X-ray,
 `S` section, `P` ortho, `G` grid, `H` hide selected, `⇧H` show all, `I` isolate,
-`Esc` deselect. Right-click a tree row to isolate it.
+`Esc` deselect. Right-click a tree row for its menu.
 
 Tabs: `⌘W` close (`⇧⌘W` closes the window), `⌃Tab` / `⌃⇧Tab` or `⌘⇧]` / `⌘⇧[` next /
 previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab to close it.
@@ -173,6 +181,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree-search.ts` | Finding tree nodes by name (unit tested) |
+| `src/appearance.ts`, `src/tree-menu.ts` | Colour and transparency set by the user; menu of a tree row |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
 ## Patched dependencies
