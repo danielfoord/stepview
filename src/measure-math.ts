@@ -229,6 +229,15 @@ export function placeEdge(g: EdgeGeom, m: THREE.Matrix4): EdgeGeom {
   };
 }
 
+/** The same spot on a part that has moved. */
+export function movePick(k: Pick, by: V): Pick {
+  const m = new THREE.Matrix4().makeTranslation(by);
+  const point = k.point.clone().add(by);
+  if (k.on === "vertex") return { ...k, point };
+  if (k.on === "edge") return { ...k, point, edge: placeEdge(k.edge, m) };
+  return { ...k, point, geom: k.geom && placeGeom(k.geom, m) };
+}
+
 // ------------------------------------------------------------ measurements
 
 /** What a pick stands for when measuring from it. */

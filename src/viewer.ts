@@ -6,9 +6,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { type Appearance, ORIGINAL, isOriginal, shownOpacity } from "./appearance";
 import { Caps, type CapLook } from "./caps";
+import { ASSEMBLED, type Explosion, directions, groupUnits, levelChoices } from "./explode";
+import { total } from "./mass";
 import type { DecodedModel, TreeData } from "./model";
 import {
   axisPlane,
+  bodyUnits,
   entry,
   facePlane,
   isInside,
@@ -84,7 +87,17 @@ export class ModelScene {
   solids: Solid[] = [];
   /** Colours of cut surfaces, for bodies with several colours. */
   readonly capColors = new Map<THREE.Mesh, THREE.Color>();
+  /** Around the assembled model. */
   readonly box = new THREE.Box3();
+  /** Around the model as it is shown, which can be exploded. */
+  readonly shownBox = new THREE.Box3();
+  explosion: Explosion = ASSEMBLED;
+  /** Where each body belongs in the model. */
+  readonly homes = new Map<THREE.Mesh, THREE.Matrix4>();
+  /** Bodies that never come apart: a solid and its cavities. */
+  units: THREE.Mesh[][] = [];
+  /** How far each body moves when fully exploded, at the level it was worked out for. */
+  moves: { level: number; by: Map<THREE.Mesh, THREE.Vector3> } | null = null;
   root: SceneNode | null = null;
   model: DecodedModel | null = null;
   /** Settings for the first time it is shown, with an isometric view. */
@@ -223,7 +236,7 @@ export class Viewer {
   }
 
   private get modelBox() {
-    return this.active.box;
+    return this.active.shownBox;
   }
 
   /** Builds the GPU resources for a model; `show` displays it. */
@@ -268,6 +281,7 @@ export class Viewer {
         scene.base.set(mesh, mat);
         mesh.matrixAutoUpdate = false;
         mesh.matrix.fromArray(inst.matrix);
+        scene.homes.set(mesh, mesh.matrix.clone());
         if (sg.edges) {
           const lines = new THREE.LineSegments(sg.edges, this.edgeMaterial);
           lines.raycast = () => {};
@@ -318,14 +332,9 @@ export class Viewer {
     scene.solids = solids(closed);
 
     scene.group.updateMatrixWorld(true);
-    // Union of per-mesh boxes, skipping any that aren't finite, so one bad
-    // body can't turn the camera maths into NaN.
-    for (const m of scene.meshes) {
-      const b = m.geometry.boundingBox?.clone().applyMatrix4(m.matrixWorld);
-      if (b && !b.isEmpty() && [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].every(Number.isFinite)) {
-        scene.box.union(b);
-      }
-    }
+    boxOf(scene.meshes, (m) => m.matrixWorld, scene.box);
+    scene.shownBox.copy(scene.box);
+    scene.units = bodyUnits(scene.meshes.map((mesh) => ({ mesh, void: !!model.shells[(mesh.userData as MeshInfo).shell].header.mass?.void })));
     return scene;
   }
 
@@ -373,6 +382,9 @@ export class Viewer {
     scene.looks.clear();
     scene.selected.clear();
     scene.solids = [];
+    scene.units = [];
+    scene.homes.clear();
+    scene.moves = null;
     scene.capColors.clear();
   }
 
@@ -426,8 +438,9 @@ export class Viewer {
     return this.active !== this.none;
   }
 
+  /** Around the model, not exploded. */
   get box() {
-    return this.modelBox.clone();
+    return this.active.box.clone();
   }
 
   private material(scene: ModelScene, color: THREE.Color | null, vertexColors: boolean, opacity = 1) {
@@ -627,6 +640,64 @@ export class Viewer {
     this.grid = grid;
     this.scene.add(grid);
     this.requestRender();
+  }
+
+  // ------------------------------------------------------------- exploding
+
+  get explosion() {
+    return this.active.explosion;
+  }
+
+  /** Whether there is anything to take apart, and the tree levels to do it at. */
+  explodeChoices() {
+    const { units } = this.active;
+    return { parts: units.length, levels: levelChoices(units, nodeOf) };
+  }
+
+  /** Moves the parts of a scene (default: the one shown) away from its centre. */
+  setExplosion(explosion: Explosion, scene = this.active) {
+    const { level, amount } = explosion;
+    scene.explosion = explosion;
+    if (scene.moves?.level !== level) {
+      const middle = (meshes: THREE.Mesh[]) => this.middle(meshes, scene);
+      const groups = groupUnits(scene.units, nodeOf, level);
+      scene.moves = { level, by: directions(groups, middle, middle(scene.meshes) ?? new THREE.Vector3()) };
+    }
+    const shift = new THREE.Matrix4();
+    for (const [mesh, home] of scene.homes) {
+      shift.makeTranslation(scene.moves.by.get(mesh)!.clone().multiplyScalar(amount));
+      mesh.matrix.multiplyMatrices(shift, home);
+      mesh.updateMatrixWorld(true);
+    }
+    boxOf(scene.meshes, (m) => m.matrixWorld, scene.shownBox);
+    if (scene !== this.active) return; // showing it does the rest
+    this.capsChanged = true;
+    this.updateGrid();
+    this.setSection(this.section.on); // its planes go by the size of what is shown
+  }
+
+  /** Where a body is in the assembled model. */
+  homeOf(mesh: THREE.Mesh, scene = this.active): THREE.Matrix4 {
+    return scene.homes.get(mesh) ?? mesh.matrixWorld;
+  }
+
+  /** How far a body is from there. */
+  moved(mesh: THREE.Mesh): THREE.Vector3 {
+    const at = new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld);
+    return at.sub(new THREE.Vector3().setFromMatrixPosition(this.homeOf(mesh)));
+  }
+
+  /** The centroid of bodies in the assembled model, or the middle of their box if they have none. */
+  private middle(meshes: THREE.Mesh[], scene: ModelScene): THREE.Vector3 | null {
+    const shells = scene.model!.header.shells;
+    const bodies = meshes.flatMap((m) => {
+      const { mass } = shells[(m.userData as MeshInfo).shell];
+      return mass ? [{ mass, matrix: this.homeOf(m, scene) }] : [];
+    });
+    const centroid = bodies.length === meshes.length ? total(bodies).centroid : null;
+    if (centroid?.toArray().every(Number.isFinite)) return centroid;
+    const box = boxOf(meshes, (m) => this.homeOf(m, scene));
+    return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
   }
 
   // -------------------------------------------------------------- section
@@ -1049,6 +1120,21 @@ export class Viewer {
     this.cube.render(renderer, w, h, this.camera.quaternion);
     this.onFrame();
   }
+}
+
+const nodeOf = (mesh: THREE.Mesh) => (mesh.userData as MeshInfo).node;
+
+/**
+ * The box around meshes. Skips any whose own box isn't finite, so that one bad
+ * body can't turn the camera maths into NaN.
+ */
+function boxOf(meshes: THREE.Mesh[], placement: (m: THREE.Mesh) => THREE.Matrix4, box = new THREE.Box3()) {
+  box.makeEmpty();
+  for (const m of meshes) {
+    const b = m.geometry.boundingBox?.clone().applyMatrix4(placement(m));
+    if (b && !b.isEmpty() && [...b.min.toArray(), ...b.max.toArray()].every(Number.isFinite)) box.union(b);
+  }
+  return box;
 }
 
 /** The average of a body's vertex colours. */

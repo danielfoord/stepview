@@ -469,6 +469,35 @@ main {
 #tree-count:empty {
   display: none;
 }
+.explode {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.explode label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.explode input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.explode output {
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.explode select {
+  height: 26px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
 .tree mark {
   border-radius: 2px;
   background: var(--mark);

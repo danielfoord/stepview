@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { axisPlane, entry, facePlane, isInside, nextPlane, placePlane, solids, winding, type SectionPlane } from "./section.ts";
+import { axisPlane, bodyUnits, entry, facePlane, isInside, nextPlane, placePlane, solids, winding, type SectionPlane } from "./section.ts";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const box = new THREE.Box3(V(0, 0, 0), V(10, 20, 40));
@@ -92,4 +92,16 @@ test("a mirrored body is filled too", () => {
   const { mesh, winding: w } = block(10, V(0, 0, 0));
   mesh.matrixWorld.makeScale(-1, 1, 1);
   assert.ok(isInside(new THREE.Raycaster(V(0.3, 0.2, 50), V(0, 0, -1)), 50, [{ mesh, sign: w }]));
+});
+
+test("a cavity goes with its solid, and every other body is on its own", () => {
+  const outer = block(10, V(0, 0, 0));
+  const hole = block(4, V(0, 0, 0), true);
+  const other = block(2, V(50, 0, 0));
+  const stray = block(2, V(90, 0, 0), true);
+  const bodies = [outer, hole, other, stray].map((b, i) => ({ mesh: b.mesh, void: i === 1 || i === 3 }));
+  assert.deepEqual(
+    bodyUnits(bodies).map((u) => u.map((m) => bodies.findIndex((b) => b.mesh === m))),
+    [[0, 1], [2], [3]],
+  );
 });

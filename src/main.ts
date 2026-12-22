@@ -202,6 +202,7 @@ function activate(tab: Tab | null) {
   $("#empty").hidden = !!tab;
   syncToolbar();
   syncSearch();
+  syncExplode();
   renderSelection(tab?.selNodes ?? [], tab?.selMesh ?? null);
   renderStats();
   renderTabs();
@@ -346,7 +347,7 @@ function reload(tab: Tab, quiet: boolean) {
   pump();
 }
 
-/** Carries what is hidden, recoloured, selected and open over to the nodes of a reloaded model. */
+/** Carries what is hidden, recoloured, selected and open over to the nodes of a reloaded model, and how far it is exploded. */
 function keepTreeState(tab: Tab, old: ModelScene, pairs: Map<SceneNode, SceneNode>) {
   const same = (nodes: SceneNode[]) => nodes.flatMap((n) => pairs.get(n) ?? []);
   for (const [from, to] of pairs) if (!from.visible) viewer.setNodeVisible(to, false);
@@ -358,6 +359,7 @@ function keepTreeState(tab: Tab, old: ModelScene, pairs: Map<SceneNode, SceneNod
     });
   }
   viewer.setAppearance(looks, tab.scene!);
+  if (old.explosion.amount) viewer.setExplosion(old.explosion, tab.scene!);
   const mesh = tab.selMesh ? (tab.selNodes[0]?.meshes.indexOf(tab.selMesh) ?? -1) : -1;
   const open = same(tab.tree.openNodes);
   if (tab === active) tab.treeScroll = $("#tree").scrollTop;
@@ -451,7 +453,7 @@ function massOf(meshes: THREE.Mesh[]): [string, string | null][] {
   if (!m || !meshes.length) return [];
   const bodies = meshes.flatMap((x) => {
     const mass = m.header.shells[(x.userData as MeshInfo).shell].mass;
-    return mass ? [{ mass, matrix: x.matrixWorld }] : [];
+    return mass ? [{ mass, matrix: viewer.homeOf(x) }] : [];
   });
   if (bodies.length < meshes.length) return [];
   const len = lengthFormat(Math.max(...[...viewer.box.min.toArray(), ...viewer.box.max.toArray()].map(Math.abs)), null);
@@ -581,7 +583,7 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
   const shells = new Set<number>();
   for (const m of meshes) {
     const info = m.userData as MeshInfo;
-    m.geometry.boundingBox && box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    m.geometry.boundingBox && box.union(m.geometry.boundingBox.clone().applyMatrix4(viewer.homeOf(m)));
     tris += info.triangles;
     faces += info.faces;
     failed += info.failedFaces;
@@ -732,6 +734,43 @@ function showAll() {
   active?.tree.refresh();
   renderStats();
 }
+
+// --------------------------------------------------------------- exploding
+
+const explodeAmount = $<HTMLInputElement>("#explode-amount");
+const explodeLevel = $<HTMLSelectElement>("#explode-level");
+
+/** Shows the current tab's exploded view settings, if it has parts to move. */
+function syncExplode() {
+  const { parts, levels } = viewer.explodeChoices();
+  const { amount, level } = viewer.explosion;
+  $("#explode").hidden = parts < 2;
+  explodeLevel.replaceChildren(
+    new Option(`Every part (${fmt.format(parts)})`, "0"),
+    ...levels.map((l) => new Option(`Tree level ${l.level} (${fmt.format(l.groups)} groups)`, String(l.level))),
+  );
+  explodeLevel.hidden = !levels.length;
+  explodeLevel.value = String(level);
+  explodeAmount.value = String(Math.round(amount * 100));
+  $("#explode-percent").textContent = `${explodeAmount.value}%`;
+  // A reloaded file can have other levels.
+  if (explodeLevel.selectedIndex < 0) {
+    explodeLevel.value = "0";
+    setExplode(Number(explodeAmount.value));
+  }
+}
+
+function setExplode(percent: number) {
+  explodeAmount.value = String(percent);
+  $("#explode-percent").textContent = `${percent}%`;
+  viewer.setExplosion({ amount: percent / 100, level: Number(explodeLevel.value) });
+  measureTool.refresh();
+}
+explodeAmount.addEventListener("input", () => setExplode(Number(explodeAmount.value)));
+explodeLevel.addEventListener("change", () => setExplode(Number(explodeAmount.value)));
+explodeAmount.addEventListener("dblclick", () => setExplode(0));
+// So that F and the other shortcuts work after dragging.
+explodeAmount.addEventListener("pointerup", () => explodeAmount.blur());
 
 // -------------------------------------------------------------- tree menu
 

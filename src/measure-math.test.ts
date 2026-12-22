@@ -8,6 +8,7 @@ import {
   faceOfTriangle,
   lengthFormat,
   measure,
+  movePick,
   placeGeom,
   unpackGeom,
   type FaceGeom,
@@ -143,4 +144,18 @@ test("describes a hole by diameter", () => {
   const d = describe(hole(v(3, 0, 0), v(0, 0, 0), v(0, 0, 1)), lengthFormat(50, "mm"));
   assert.equal(d.title, "Cylinder");
   assert.deepEqual(d.rows[0], ["Diameter", "6 mm"]);
+});
+
+test("a spot moves along with its part, and measures the same after moving back", () => {
+  const by = v(10, -5, 2);
+  const a = hole(v(3, 0, 1), v(0, 0, 0), v(0, 0, 1));
+  const b = hole(v(23, 0, 4), v(20, 0, 0), v(0, 0, 1));
+  const moved = movePick(b, by);
+  nearV(moved.point, v(33, -5, 6));
+  const back = movePick(moved, by.clone().negate());
+  assert.equal(measure(a, back).label, measure(a, b).label);
+  near(measure(a, back).distance, 20);
+  const edge = movePick({ on: "edge", point: v(1, 0, 0), edge: { kind: "circle", center: v(0, 0, 0), axis: v(0, 0, 1), radius: 1 } }, by);
+  assert.ok(edge.on === "edge" && edge.edge.kind === "circle" && edge.edge.radius === 1);
+  if (edge.on === "edge" && edge.edge.kind === "circle") nearV(edge.edge.center, by);
 });

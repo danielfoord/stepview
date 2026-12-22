@@ -21,6 +21,12 @@ see-through or reset it; the root row does so for the whole model, and a selecte
 whole selection. The menu also isolates, hides and shows. This is per tab, survives a reload,
 and is not saved to the file; exported images show it, exported meshes keep the file's colours.
 
+**Exploded view**: the Explode slider below the tree moves the parts out from the centre of the
+model, and double-clicking it puts them back. In an assembly with subassemblies, choose below it
+which tree level stays in one piece. A solid takes its cavities along. Picking, sections and
+exported images go by the parts as shown; sizes, centroids and measurements, also between two
+parts, stay those of the assembled model, and so do exported meshes. Each tab has its own.
+
 **Wireframe** (`W`) shows the edges of the triangles that the model is drawn with, where Edges
 shows those between CAD faces.
 
@@ -182,6 +188,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree-search.ts` | Finding tree nodes by name (unit tested) |
 | `src/appearance.ts`, `src/tree-menu.ts` | Colour and transparency set by the user; menu of a tree row |
+| `src/explode.ts` | Exploded view: what moves together, and where to (unit tested) |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
 ## Patched dependencies

@@ -128,6 +128,13 @@ export function solids(bodies: ClosedBody[]): Solid[] {
   return found;
 }
 
+/** Meshes that make up one body: a solid and its cavities, whether closed or not. */
+export function bodyUnits(bodies: { mesh: THREE.Mesh; void: boolean }[]): THREE.Mesh[][] {
+  const units = solids(bodies.map((b) => ({ ...b, winding: 1 as const }))).map((s) => s.map((l) => l.mesh));
+  const used = new Set(units.flat());
+  return [...units, ...bodies.filter((b) => !used.has(b.mesh)).map((b) => [b.mesh])];
+}
+
 /** Whether the point at `distance` along the raycaster's ray is inside the solid. */
 export function isInside(raycaster: THREE.Raycaster, distance: number, solid: Solid): boolean {
   // Going out through a surface further on means having been inside.

@@ -6,6 +6,7 @@ import {
   formatAngle,
   lengthFormat,
   measure,
+  movePick,
   placeEdge,
   placeGeom,
   unpackGeom,
@@ -28,6 +29,12 @@ export interface Section {
   rows: Row[];
 }
 
+/** A clicked spot, in the assembled model, and the body it is on. */
+interface Placed {
+  pick: Pick;
+  mesh: THREE.Mesh;
+}
+
 /** The hovered or clicked spot, and the B-rep face to highlight, if any. */
 interface Target {
   pick: Pick;
@@ -37,11 +44,12 @@ interface Target {
 
 /**
  * The measure tool: click one thing to inspect it, a second to measure between
- * them. Each open model keeps its own measurement.
+ * them. Each open model keeps its own measurement. In an exploded view, spots are
+ * shown where the parts are now, but measured where the parts belong.
  */
 export class MeasureTool {
   private enabled = false;
-  private picks = new WeakMap<ModelScene, Pick[]>();
+  private picks = new WeakMap<ModelScene, Placed[]>();
   private shown: ModelScene | null = null;
   private hover: Target | null = null;
   private pointer: { x: number; y: number } | null = null;
@@ -123,7 +131,7 @@ export class MeasureTool {
     this.changed();
   }
 
-  private current(): Pick[] {
+  private current(): Placed[] {
     const scene = this.viewer.current;
     return (scene && this.picks.get(scene)) ?? [];
   }
@@ -134,8 +142,9 @@ export class MeasureTool {
     if (!scene || !target) return;
     const picks = this.current();
     // The second click of a double-click is not a second point.
-    if (picks.length === 1 && picks[0].point.distanceTo(target.pick.point) < 1e-9) return;
-    this.picks.set(scene, picks.length === 1 ? [picks[0], target.pick] : [target.pick]);
+    const placed = { pick: movePick(target.pick, this.viewer.moved(target.mesh).negate()), mesh: target.mesh };
+    if (picks.length === 1 && picks[0].mesh === placed.mesh && picks[0].pick.point.distanceTo(placed.pick.point) < 1e-9) return;
+    this.picks.set(scene, picks.length === 1 ? [picks[0], placed] : [placed]);
     this.changed();
   }
 
@@ -284,7 +293,7 @@ export class MeasureTool {
     return lengthFormat(Number.isFinite(size) ? size : 1, scene?.model?.header.units ?? null);
   }
 
-  /** Shows the measurement again, as when the units are others. */
+  /** Shows the measurement again, as when the units are others or the parts have moved. */
   refresh() {
     this.changed();
   }
@@ -293,7 +302,7 @@ export class MeasureTool {
     this.viewer.requestRender();
     const len = this.format();
     const stl = this.viewer.current?.model?.header.format === "stl";
-    const picks = this.current();
+    const picks = this.current().map((k) => k.pick);
     const sections: Section[] = picks.map((k, i) => {
       const d = describe(k, len);
       const title = k.on !== "face" ? d.title : k.cut ? "Cut surface" : stl ? "Triangle" : d.title;
@@ -307,7 +316,8 @@ export class MeasureTool {
       }
       if (m.label !== "Point to point") rows.push(["Between clicks", len(m.points)]);
       rows.push(["ΔX", len(m.delta.x)], ["ΔY", len(m.delta.y)], ["ΔZ", len(m.delta.z)]);
-      sections.unshift({ title: "Measurement", rows });
+      const [a, b] = this.current().map((k) => this.viewer.moved(k.mesh));
+      sections.unshift({ title: a.distanceTo(b) > 1e-9 ? "Measurement (assembled)" : "Measurement", rows });
     }
     this.onChange(sections);
   }
@@ -334,15 +344,17 @@ export class MeasureTool {
       this.svg.insertBefore(r, t);
     };
 
-    const picks = this.current();
+    const picks = this.current().map((k) => k.pick);
+    const moved = this.current().map((k) => this.viewer.moved(k.mesh));
+    const screen = (p: THREE.Vector3, i: number) => this.viewer.toScreen(p.clone().add(moved[i]));
     const len = this.format();
     if (picks.length === 2) {
       const m = measure(picks[0], picks[1]);
-      const from = this.viewer.toScreen(m.from);
-      const to = this.viewer.toScreen(m.to);
+      const from = screen(m.from, 0);
+      const to = screen(m.to, 1);
       // Dashed leaders from the clicks to where the distance is measured.
-      for (const [k, end] of [[picks[0], from], [picks[1], to]] as const) {
-        const s = this.viewer.toScreen(k.point);
+      for (const [i, end] of [from, to].entries()) {
+        const s = screen(picks[i].point, i);
         if (s && end) add("line", { x1: s.x, y1: s.y, x2: end.x, y2: end.y, class: "measure-leader" });
       }
       if (from && to) {
@@ -358,10 +370,10 @@ export class MeasureTool {
           : k.on === "face" && (k.geom?.kind === "cylinder" || k.geom?.kind === "sphere")
             ? k.geom.radius
             : null;
-      const s = this.viewer.toScreen(k.point);
+      const s = screen(k.point, 0);
       if (s && radius !== null) label(s, `Ø ${len(2 * radius)}`);
     }
-    for (const k of picks) dot(k.point, "measure-dot");
+    picks.forEach((k, i) => dot(k.point.clone().add(moved[i]), "measure-dot"));
     if (this.hover) dot(this.hover.pick.point, `measure-hover ${this.hover.pick.on}`);
   }
 }

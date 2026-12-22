@@ -83,6 +83,14 @@
           <span id="tree-count" class="muted" role="status"></span>
         </div>
         <div id="tree" class="tree"><p id="tree-empty" class="muted pad">No model loaded.</p></div>
+        <div id="explode" class="explode" hidden>
+          <label title="Move the parts apart. Double-click to put them back.">
+            <span>Explode</span>
+            <input id="explode-amount" type="range" min="0" max="100" value="0" />
+            <output id="explode-percent">0%</output>
+          </label>
+          <select id="explode-level" title="What moves as one piece" aria-label="What moves as one piece when exploded"></select>
+        </div>
       </aside>
 
       <section id="viewport">
