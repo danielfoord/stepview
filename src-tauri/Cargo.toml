@@ -25,6 +25,12 @@ truck-stepio = "0.3"
 truck-meshalgo = { version = "0.4", default-features = false, features = ["tessellation"] }
 truck-topology = "0.6"
 
+# The system's recent documents. Tauri already uses these crates.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSDocumentController"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL"] }
+
 # Tessellation is unbearably slow unoptimised: optimise dependencies even in dev builds.
 [profile.dev.package."*"]
 opt-level = 3

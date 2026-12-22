@@ -834,6 +834,43 @@ function toast(msg: string, error = false) {
 }
 $("#toast").addEventListener("click", () => ($("#toast").hidden = true));
 
+// ------------------------------------------------------------ recent files
+
+interface RecentFile {
+  path: string;
+  name: string;
+  folder: string;
+  exists: boolean;
+}
+
+/** The list on the empty screen. */
+function renderRecent(files: RecentFile[]) {
+  $("#recent").hidden = !files.length;
+  $("#recent-list").replaceChildren(
+    ...files.map((f) => {
+      const b = document.createElement("button");
+      b.className = "ghost";
+      b.disabled = !f.exists;
+      b.title = f.exists ? f.path : `Not found: ${f.path}`;
+      const name = document.createElement("span");
+      name.className = "recent-name";
+      name.textContent = f.name;
+      const folder = document.createElement("span");
+      folder.className = "recent-folder";
+      folder.textContent = f.exists ? f.folder : "not found";
+      b.append(name, folder);
+      b.addEventListener("click", () => openPaths([f.path]));
+      const li = document.createElement("li");
+      li.append(b);
+      return li;
+    }),
+  );
+}
+$("#recent-clear").addEventListener("click", () => invoke("clear_recent_files"));
+listen<RecentFile[]>("recent-files", ({ payload }) => renderRecent(payload)).then(async () =>
+  renderRecent(await invoke<RecentFile[]>("recent_files")),
+);
+
 // --------------------------------------------------------- files from the OS
 
 async function openPending() {

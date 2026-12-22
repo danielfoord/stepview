@@ -2,13 +2,21 @@
 // normal browser. Generate a payload with
 //   cargo run --release --example inspect -- model.step --out dev-payloads/model.stpv
 // then open http://localhost:1420/?payload=/dev-payloads/model.stpv
-// (repeat `payload=` to open several files in tabs).
+// (repeat `payload=` to open several files in tabs, `recent=` to list recent files;
+// `recent=!…` is one that no longer exists).
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
 export function installDevMock() {
   mockWindows("main");
   (window as { __STEPVIEW_MOCK__?: boolean }).__STEPVIEW_MOCK__ = true;
-  let pending = new URLSearchParams(location.search).getAll("payload");
+  const query = new URLSearchParams(location.search);
+  let pending = query.getAll("payload");
+  const file = (path: string, exists = true) => {
+    const cut = path.lastIndexOf("/");
+    return { path, name: path.slice(cut + 1), folder: path.slice(0, cut), exists };
+  };
+  let recent = query.getAll("recent").map((p) => file(p.replace(/^!/, ""), !p.startsWith("!")));
   mockIPC(
     async (cmd, args) => {
       switch (cmd) {
@@ -21,8 +29,16 @@ export function installDevMock() {
           const { path } = args as { path: string };
           const res = await fetch(path);
           if (!res.ok) throw new Error(`Could not fetch payload ${path}: HTTP ${res.status}`);
+          recent = [file(path), ...recent.filter((f) => f.path !== path)].slice(0, 10);
+          emit("recent-files", recent);
           return res.arrayBuffer();
         }
+        case "recent_files":
+          return recent;
+        case "clear_recent_files":
+          recent = [];
+          emit("recent-files", recent);
+          return;
         case "export_image": {
           // Kept for tests; there is no save dialog in the browser.
           (window as { __exported?: Uint8Array }).__exported = args as unknown as Uint8Array;

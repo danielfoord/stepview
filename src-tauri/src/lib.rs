@@ -1,5 +1,6 @@
 mod export;
 pub mod mass;
+mod recent;
 pub mod step;
 pub mod stl;
 
@@ -38,6 +39,8 @@ pub fn load_model(
 async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Result<Response, String> {
     let quality = step::Quality::parse(quality.as_deref());
     let started = std::time::Instant::now();
+    let handle = app.clone();
+    let file = PathBuf::from(&path);
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         let emit = |p: step::Progress| {
             let _ = app.emit("load-progress", p);
@@ -47,7 +50,13 @@ async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Re
         Ok::<_, String>(step::pack(&model))
     })
     .await
-    .map_err(|e| format!("Loader crashed: {e}"))??;
+    .map_err(|e| format!("Loader crashed: {e}"))
+    .and_then(|r| r);
+    match &bytes {
+        Ok(_) => recent::add(&handle, &file),
+        Err(_) => recent::refresh(&handle), // it may be gone
+    }
+    let bytes = bytes?;
     eprintln!(
         "[stepview] loaded in {:.2}s ({:.1} MB payload)",
         started.elapsed().as_secs_f64(),
@@ -62,11 +71,20 @@ fn take_pending_files(pending: State<'_, PendingOpen>) -> Vec<String> {
     std::mem::take(&mut *pending.0.lock().unwrap())
 }
 
+/// Has the frontend open these files, now or once it is ready.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn open_files(app: &AppHandle, paths: Vec<String>) {
+    app.state::<PendingOpen>().0.lock().unwrap().extend(paths);
+    let _ = app.emit("open-file", ());
+}
+
 fn cli_files() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .map(PathBuf::from)
         .filter(|p| is_model(p) && p.is_file())
+        // Recent files outlive the folder the app was started in.
+        .map(|p| std::path::absolute(&p).unwrap_or(p))
         .map(|p| p.to_string_lossy().into_owned())
         .collect()
 }
@@ -107,6 +125,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                 true,
                 &[
                     &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
+                    &recent::menu::create(app)?,
                     &P::separator(app)?,
                     &MenuItem::with_id(app, "export-image", "Export Image…", true, Some("Shift+CmdOrCtrl+S"))?,
                     &P::separator(app)?,
@@ -148,11 +167,28 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(PendingOpen(Mutex::new(cli_files())))
-        .invoke_handler(tauri::generate_handler![open_model, take_pending_files, export::export_image]);
+        .manage(recent::Recent::default())
+        .setup(|app| {
+            recent::init(app.handle());
+            Ok(())
+        })
+        // Files may have come or gone while another app was in front.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event {
+                recent::refresh(window.app_handle());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            open_model,
+            take_pending_files,
+            export::export_image,
+            recent::recent_files,
+            recent::clear_recent_files
+        ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "export-image" | "close-tab" => {
+        "open" | "export-image" | "close-tab" | "find" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {
@@ -160,7 +196,12 @@ pub fn run() {
                 let _ = w.close();
             }
         }
-        _ => {}
+        recent::menu::CLEAR => recent::clear(app),
+        id => {
+            if let Some(path) = id.strip_prefix(recent::menu::ITEM) {
+                open_files(app, vec![path.to_string()]);
+            }
+        }
     });
 
     let app = builder
@@ -177,8 +218,7 @@ pub fn run() {
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect();
             if !paths.is_empty() {
-                _handle.state::<PendingOpen>().0.lock().unwrap().extend(paths);
-                let _ = _handle.emit("open-file", ());
+                open_files(_handle, paths);
             }
         }
     });

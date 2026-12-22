@@ -496,13 +496,21 @@ main {
 .empty {
   position: absolute;
   inset: 0;
+  z-index: 1; /* above the canvas, which would take the clicks */
   display: grid;
-  place-items: center;
+  grid-template: minmax(0, max-content) / minmax(0, max-content);
+  place-content: center;
+  padding: 12px;
   pointer-events: none;
 }
 .empty-card {
   text-align: center;
-  padding: 36px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(12px, 4vh, 36px) clamp(12px, 3vw, 48px);
   border: 1.5px dashed #3c4556;
   border-radius: 16px;
   background: rgba(20, 23, 30, 0.45);
@@ -521,6 +529,50 @@ main {
 }
 .empty-card p {
   margin: 6px 0;
+}
+.recent {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: 100%;
+  min-height: 90px;
+  margin: 12px 0;
+  text-align: left;
+}
+.recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 4px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+.recent li button {
+  width: 100%;
+  gap: 12px;
+  border-color: transparent;
+}
+.recent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-folder {
+  flex: 1;
+  min-width: 30%;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
 }
 .empty-card a {
   color: var(--accent);

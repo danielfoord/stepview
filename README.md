@@ -31,6 +31,10 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Recent files**: the last 10 are listed under File ▸ Open Recent, on the empty screen and in
+the Dock menu. Files that can't be found are greyed out. Clear Menu, or Clear on the empty
+screen, forgets them all.
+
 **Search the model tree** (`⌘F`) by name. Matches are highlighted and counted, with the
 assemblies around them. `Enter` selects all matching parts, so that `H`, `I` and `F` hide,
 isolate or focus them together; a matching assembly is selected only if nothing inside it
@@ -122,6 +126,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
 | `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body; totals of placed bodies |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
