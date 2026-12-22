@@ -284,6 +284,11 @@ export class MeasureTool {
     return lengthFormat(Number.isFinite(size) ? size : 1, scene?.model?.header.units ?? null);
   }
 
+  /** Shows the measurement again, as when the units are others. */
+  refresh() {
+    this.changed();
+  }
+
   private changed() {
     this.viewer.requestRender();
     const len = this.format();

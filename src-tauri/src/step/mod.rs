@@ -5,7 +5,7 @@ mod pack;
 pub mod surface;
 pub mod xform;
 
-use crate::mass::{self, Mass};
+use crate::mass::{self, Check, Mass};
 use graph::{Graph, Node, Rgb};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -76,6 +76,7 @@ pub struct ShellMesh {
     pub failed_faces: usize,
     pub bbox: [f32; 6],
     pub mass: Mass,
+    pub check: Check,
 }
 
 pub struct Model {
@@ -376,7 +377,7 @@ fn tessellate(
         b.min[0] as f32, b.min[1] as f32, b.min[2] as f32, //
         b.max[0] as f32, b.max[1] as f32, b.max[2] as f32,
     ];
-    out.mass = mass::measure(&out.positions, &out.indices);
+    (out.mass, out.check) = mass::inspect(&out.positions, &out.indices);
     // Flat faces are meshed exactly; anything curved is approximated.
     out.mass.exact = out.mass.volume.is_some() && out.face_geoms.chunks(surface::PACKED_LEN).all(|g| g[0] == surface::PLANE);
     Some(out)

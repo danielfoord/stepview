@@ -362,7 +362,8 @@ fn build_mesh(tris: &[[f32; 9]]) -> Option<ShellMesh> {
         }
     }
     out.bbox = [min[0], min[1], min[2], max[0], max[1], max[2]];
-    out.mass = crate::mass::measure(&out.positions, &out.indices);
+    (out.mass, out.check) = crate::mass::inspect(&out.positions, &out.indices);
+    out.check.dropped = tris.len() - faces.len();
     out.mass.exact = true; // an STL is its triangles
     Some(out)
 }
@@ -459,7 +460,8 @@ mod tests {
         tris.push([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]); // repeated corner
         tris.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0]); // collinear
         tris.push([f32::NAN, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-        assert_eq!(build_mesh(&tris).unwrap().indices.len(), 36);
+        let m = build_mesh(&tris).unwrap();
+        assert_eq!((m.indices.len(), m.check.dropped, m.check.open), (36, 3, 0));
         assert!(build_mesh(&tris[12..]).is_none());
     }
 

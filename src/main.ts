@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { composeImage, imageName, saveImage } from "./export-image";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
+import { report } from "./mesh-check";
 import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
@@ -45,6 +46,8 @@ interface Tab {
   path: string;
   name: string;
   quality: string;
+  /** What an STL file's lengths are in, as the user says; the file doesn't. */
+  units: string | null;
   /** Display settings when it was opened, used when it is first shown. */
   settings: DisplaySettings;
   /** Waiting for its turn to load, loading, or shown. A ready tab may be reloading. */
@@ -67,6 +70,10 @@ interface Tab {
   /** Asked to reload while it was loading. */
   again: boolean;
 }
+
+/** Where the last units chosen for an STL file are kept, for the next one. */
+const STL_UNITS = "stl-units";
+const stlUnits = (s: string | null) => (s && ["mm", "cm", "m", "in"].includes(s) ? s : null);
 
 const tabs: Tab[] = [];
 let active: Tab | null = null;
@@ -104,6 +111,7 @@ function addTab(path: string): Tab {
     path,
     name,
     quality: $<HTMLSelectElement>("#sel-quality").value,
+    units: stlUnits(localStorage.getItem(STL_UNITS)),
     settings: viewer.settings(),
     status: "queued",
     stage: { text: "Waiting for other files…", frac: 0 },
@@ -277,6 +285,7 @@ async function load(tab: Tab) {
     await nextFrame();
     if (tab.closed) return;
     const decoded = decodeModel(buf);
+    if (decoded.header.format === "stl") decoded.header.units = tab.units;
     const old = tab.scene;
     const scene = viewer.load(decoded);
     scene.settings = tab.settings;
@@ -438,25 +447,81 @@ function massOf(meshes: THREE.Mesh[]): [string, string | null][] {
   return massRows(total(bodies), m.header.units, (v) => v.toArray().map(len).join(", "));
 }
 
-function propsTable(rows: [string, string | number | null | undefined][]) {
+function propsTable(rows: [string, string | number | Node | null | undefined][]) {
   const dl = document.createElement("dl");
   for (const [k, v] of rows) {
     if (v === null || v === undefined || v === "") continue;
     const dt = document.createElement("dt");
     dt.textContent = k;
     const dd = document.createElement("dd");
-    dd.textContent = typeof v === "number" ? fmt.format(v) : v;
-    dd.title = String(v);
+    if (v instanceof Node) {
+      dd.append(v);
+    } else {
+      dd.textContent = typeof v === "number" ? fmt.format(v) : v;
+      dd.title = String(v);
+    }
     dl.append(dt, dd);
   }
   return dl;
 }
+
+/** Has the user say what an STL file's lengths are in. */
+function unitsChoice(tab: Tab) {
+  const select = document.createElement("select");
+  select.id = "stl-units";
+  select.title = "STL files don't say what their lengths are in";
+  select.setAttribute("aria-label", "Units");
+  for (const [value, label] of [["", "not set"], ["mm", "mm"], ["cm", "cm"], ["m", "m"], ["in", "inch"]]) {
+    select.add(new Option(label, value, false, value === (tab.units ?? "")));
+  }
+  select.addEventListener("change", () => {
+    tab.units = stlUnits(select.value);
+    localStorage.setItem(STL_UNITS, select.value);
+    if (tab.model) tab.model.header.units = tab.units;
+    renderStats();
+    renderSelection(tab.selNodes, tab.selMesh);
+    measureTool.refresh();
+    $("#stl-units").focus();
+  });
+  return select;
+}
+
+function renderCheck(meshes: THREE.Mesh[]) {
+  const shells = active?.model?.header.shells;
+  const checks = meshes.flatMap((m) => shells?.[(m.userData as MeshInfo).shell].check ?? []);
+  const button = $<HTMLButtonElement>("#btn-problems");
+  button.disabled = true;
+  if (!checks.length) {
+    $("#check").innerHTML = '<p class="muted">—</p>';
+    return;
+  }
+  const r = report(checks, active?.model?.header.format === "stl");
+  button.disabled = !r.edges;
+  const verdict = document.createElement("p");
+  verdict.textContent = r.problems.length ? "This mesh has problems:" : "No problems found.";
+  const table = propsTable([...r.problems.map((p): [string, number] => [p.label, p.value]), ["Shells", r.shells]]);
+  r.problems.forEach((p, i) => {
+    const dt = table.children[2 * i] as HTMLElement;
+    dt.title = p.hint;
+    if (!p.edges) return;
+    const swatch = document.createElement("span");
+    swatch.className = `swatch ${p.edges}`;
+    dt.prepend(swatch);
+  });
+  $("#check").replaceChildren(verdict, table);
+}
+
+$("#btn-problems").addEventListener("click", () => {
+  viewer.setProblems(toggle("#btn-problems"));
+  $("#btn-problems").setAttribute("aria-pressed", String(viewer.showProblems));
+});
 
 function renderStats() {
   const m = active?.model;
   const r = root();
   if (!active || !m || !r) {
     $("#stats").innerHTML = '<p class="muted">—</p>';
+    renderCheck([]);
     return;
   }
   const h = m.header;
@@ -464,6 +529,7 @@ function renderStats() {
   const meshes = collectMeshes(r);
   const tris = meshes.reduce((s, x) => s + (x.userData as MeshInfo).triangles, 0);
   const visible = meshes.filter((x) => x.visible);
+  renderCheck(visible);
   const failedFaces = h.shells.reduce((s, x) => s + x.failedFaces, 0);
   const faces = h.shells.reduce((s, x) => s + x.faces, 0);
   $("#stats").replaceChildren(
@@ -471,8 +537,7 @@ function renderStats() {
       ["File", h.fileName],
       [stl ? "Format" : "Schema", h.schema],
       [stl ? "Header" : "Created by", h.originatingSystem],
-      // STL has no units; lengths are shown as plain numbers.
-      ["Units", h.units ?? (stl ? null : "unknown")],
+      ["Units", stl ? unitsChoice(active) : (h.units ?? "unknown")],
       ["Size", dims(viewer.box)],
       ...massOf(visible),
       ["Volume and area of", visible.length && visible.length < meshes.length ? "visible parts" : null],
@@ -916,6 +981,7 @@ async function exportMesh() {
       separate: meshSeparate.checked,
       bodies: meshBodies(meshParts.value),
       total: model.header.bodies,
+      units: model.header.units,
     });
     if (written) toast(meshSummary(written));
   } catch (e) {

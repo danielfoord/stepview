@@ -42,6 +42,9 @@
   --grid: #343b49;
   --edge: #10141b;
   --wire: #c9d4e6;
+  --problem-open: #ff5247;
+  --problem-many: #e05cff;
+  --problem-flipped: #1fd6c1;
   --part: #dddfe5;
   --cube-face: #2b313d;
   --cube-text: #dfe4ec;
@@ -101,6 +104,9 @@
   --grid: #bcc6d4;
   --edge: #10141b;
   --wire: #2b3546;
+  --problem-open: #e0261b;
+  --problem-many: #a81fd1;
+  --problem-flipped: #00897b;
   --part: #a9b4c4;
   --cube-face: #ffffff;
   --cube-text: #2b3546;
@@ -593,6 +599,30 @@ main {
   margin-right: 6px;
   vertical-align: -1px;
   border: 1px solid var(--swatch-line);
+}
+
+.swatch.open {
+  background: var(--problem-open);
+}
+.swatch.nonManifold {
+  background: var(--problem-many);
+}
+.swatch.flipped {
+  background: var(--problem-flipped);
+}
+.props select {
+  height: 22px;
+  margin: -3px 0;
+  padding: 0 4px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.props dd:has(select) {
+  overflow: visible;
+}
+.props p + dl {
+  margin-top: 8px;
 }
 
 /* ---------------------------------------------------------------- overlays */

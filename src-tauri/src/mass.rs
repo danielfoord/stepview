@@ -40,7 +40,13 @@ type P = [f64; 3];
 /// Vertices closer than this, relative to the mesh's size, are the same.
 const WELD: f64 = 2e-6;
 
+#[cfg(test)]
 pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
+    inspect(positions, indices).0
+}
+
+/// Measures a mesh and looks for what is wrong with it.
+pub fn inspect(positions: &[f32], indices: &[u32]) -> (Mass, Check) {
     let points: Vec<P> = positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
     let (lo, hi) = bounds(&points);
     let size = norm(sub(hi, lo));
@@ -60,12 +66,19 @@ pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
 
     // Faces are meshed with their own copies of shared vertices. Those are
     // nearly always identical; only look for close ones if that leaves gaps.
-    let (mut open_edges, mut flipped_edges) = edge_faults(indices, &weld_exact(positions));
+    let mut weld = weld_exact(positions);
+    let mut edges = edge_uses(indices, &weld);
+    let (mut open_edges, mut flipped_edges) = edge_faults(&edges);
     if open_edges + flipped_edges > 0 {
-        (open_edges, flipped_edges) = edge_faults(indices, &weld_close(&points, size * WELD));
+        weld = weld_close(&points, size * WELD);
+        edges = edge_uses(indices, &weld);
+        (open_edges, flipped_edges) = edge_faults(&edges);
     }
     let closed = open_edges + flipped_edges == 0 && six_volume.abs() > 1e-12 * size.powi(3);
-    Mass {
+    let mut check = Check::of(&edges, positions);
+    check.shells = shells(indices, &weld);
+    check.inside_out = closed && six_volume < 0.0;
+    let mass = Mass {
         area,
         // A mesh that is inside out throughout still encloses its volume.
         volume: closed.then_some((six_volume / 6.0).abs()),
@@ -74,7 +87,74 @@ pub fn measure(positions: &[f32], indices: &[u32]) -> Mass {
         flipped_edges,
         exact: false,
         void: false,
+    };
+    (mass, check)
+}
+
+/// What may be wrong with a mesh. Unlike in [`Mass`], an edge is counted once,
+/// by its number of triangles.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Check {
+    /// Connected pieces of surface.
+    pub shells: usize,
+    /// Edges with one triangle: the rim of a hole.
+    pub open: usize,
+    /// Edges with more than two triangles.
+    pub non_manifold: usize,
+    /// Edges whose two triangles face opposite ways.
+    pub flipped: usize,
+    /// Closed, but facing inwards.
+    pub inside_out: bool,
+    /// Triangles without an area, or with broken numbers, left out when loading.
+    pub dropped: usize,
+    /// Both ends of each of those edges: the open ones, then the non-manifold, then the flipped.
+    pub lines: Vec<f32>,
+}
+
+impl Check {
+    fn of(edges: &Edges, positions: &[f32]) -> Self {
+        let mut kinds: [Vec<(u32, u32)>; 3] = Default::default();
+        for (&edge, &(count, balance)) in edges {
+            match count {
+                1 => kinds[0].push(edge),
+                2 if balance != 0 => kinds[2].push(edge),
+                0 | 2 => {}
+                _ => kinds[1].push(edge),
+            }
+        }
+        kinds.iter_mut().for_each(|k| k.sort_unstable()); // deterministic output
+        let at = |v: u32| &positions[v as usize * 3..][..3];
+        Check {
+            open: kinds[0].len(),
+            non_manifold: kinds[1].len(),
+            flipped: kinds[2].len(),
+            lines: kinds.iter().flatten().flat_map(|&(a, b)| [at(a), at(b)].concat()).collect(),
+            ..Default::default()
+        }
     }
+}
+
+/// How many pieces the surface has. Pieces that touch only at a point or along
+/// an edge are one.
+fn shells(indices: &[u32], weld: &[u32]) -> usize {
+    fn root(parent: &mut [u32], mut v: u32) -> u32 {
+        while parent[v as usize] != v {
+            parent[v as usize] = parent[parent[v as usize] as usize];
+            v = parent[v as usize];
+        }
+        v
+    }
+    let mut parent: Vec<u32> = (0..weld.len() as u32).collect();
+    let mut used = vec![false; weld.len()];
+    for t in indices.chunks_exact(3) {
+        let v = [t[0], t[1], t[2]].map(|i| weld[i as usize]);
+        for i in v {
+            used[i as usize] = true;
+            let (a, b) = (root(&mut parent, v[0]), root(&mut parent, i));
+            parent[b as usize] = a;
+        }
+    }
+    (0..weld.len() as u32).filter(|&v| used[v as usize] && parent[v as usize] == v).count()
 }
 
 fn bounds(points: &[P]) -> (P, P) {
@@ -92,7 +172,7 @@ fn bounds(points: &[P]) -> (P, P) {
 /// it takes to close the mesh.
 pub fn close_seams(positions: &[f32], indices: &[u32]) -> Vec<f32> {
     let faults = |weld: &[u32]| {
-        let (open, flipped) = edge_faults(indices, weld);
+        let (open, flipped) = edge_faults(&edge_uses(indices, weld));
         open + flipped
     };
     let exact = faults(&weld_exact(positions));
@@ -108,10 +188,12 @@ pub fn close_seams(positions: &[f32], indices: &[u32]) -> Vec<f32> {
     weld.iter().flat_map(|&i| positions[i as usize * 3..][..3].iter().copied()).collect()
 }
 
-/// Counts open and flipped edges, with vertices merged as `weld` says.
-fn edge_faults(indices: &[u32], weld: &[u32]) -> (usize, usize) {
-    // Undirected edge -> (triangles, those going low to high minus the rest).
-    let mut edges: HashMap<(u32, u32), (u32, i32)> = HashMap::with_capacity(indices.len() / 2);
+/// Undirected edge -> (triangles, those going low to high minus the rest).
+type Edges = HashMap<(u32, u32), (u32, i32)>;
+
+/// The edges, with vertices merged as `weld` says.
+fn edge_uses(indices: &[u32], weld: &[u32]) -> Edges {
+    let mut edges: Edges = HashMap::with_capacity(indices.len() / 2);
     for t in indices.chunks_exact(3) {
         let v = [t[0], t[1], t[2]].map(|i| weld[i as usize]);
         if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] {
@@ -123,19 +205,25 @@ fn edge_faults(indices: &[u32], weld: &[u32]) -> (usize, usize) {
             e.1 += if a < b { 1 } else { -1 };
         }
     }
+    edges
+}
+
+/// Counts open and flipped edges.
+fn edge_faults(edges: &Edges) -> (usize, usize) {
     let open = edges.values().filter(|e| e.0 % 2 == 1).count();
     let flipped = edges.values().filter(|e| e.0 % 2 == 0 && e.1 != 0).count();
     (open, flipped)
 }
 
+/// Merges each vertex with the first one at the same place.
 fn weld_exact(positions: &[f32]) -> Vec<u32> {
-    let mut ids: HashMap<[u32; 3], u32> = HashMap::with_capacity(positions.len() / 6);
+    let mut first: HashMap<[u32; 3], u32> = HashMap::with_capacity(positions.len() / 6);
     positions
         .chunks_exact(3)
-        .map(|p| {
+        .enumerate()
+        .map(|(i, p)| {
             let key = [p[0], p[1], p[2]].map(|c| if c == 0.0 { 0 } else { c.to_bits() });
-            let next = ids.len() as u32;
-            *ids.entry(key).or_insert(next)
+            *first.entry(key).or_insert(i as u32)
         })
         .collect()
 }
@@ -258,6 +346,62 @@ mod tests {
         i[..6].chunks_exact_mut(3).for_each(|t| t.swap(1, 2));
         let m = measure(&p, &i);
         assert_eq!((m.volume, m.open_edges, m.flipped_edges), (None, 0, 4));
+    }
+
+    #[test]
+    fn check_of_a_good_box() {
+        let (p, i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        assert_eq!(inspect(&p, &i).1, Check { shells: 1, ..Default::default() });
+    }
+
+    #[test]
+    fn check_finds_the_rim_of_a_hole() {
+        let (p, i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        let c = inspect(&p, &i[6..]).1; // without the side at z = 0
+        assert_eq!((c.shells, c.open, c.non_manifold, c.flipped, c.inside_out), (1, 4, 0, 0, false));
+        assert_eq!(c.lines.len(), 4 * 6);
+        assert!(c.lines.chunks(3).all(|p| p[2] == 0.0), "{:?}", c.lines);
+    }
+
+    #[test]
+    fn check_finds_flipped_triangles() {
+        let (p, mut i) = cuboid([0.0; 3], [2.0, 3.0, 4.0]);
+        i.swap(1, 2); // one triangle
+        let c = inspect(&p, &i).1;
+        assert_eq!((c.open, c.non_manifold, c.flipped, c.inside_out), (0, 0, 3, false));
+        i.swap(1, 2);
+        i.chunks_exact_mut(3).for_each(|t| t.swap(1, 2)); // all
+        let c = inspect(&p, &i).1;
+        assert_eq!((c.flipped, c.inside_out, c.lines.len()), (0, true, 0));
+    }
+
+    #[test]
+    fn check_finds_non_manifold_edges() {
+        // Two boxes that share the edge x = 1, y = 1.
+        let ((mut p, mut i), (q, j)) = (cuboid([0.0; 3], [1.0; 3]), cuboid([1.0, 1.0, 0.0], [1.0; 3]));
+        let n = p.len() as u32 / 3;
+        p.extend(q);
+        i.extend(j.iter().map(|k| k + n));
+        let c = inspect(&p, &i).1;
+        assert_eq!((c.shells, c.open, c.non_manifold, c.flipped), (1, 0, 1, 0));
+        assert!(c.lines.chunks(3).all(|p| p[..2] == [1.0, 1.0]));
+        // A wall in the middle of nothing: one of its edges is on the first box.
+        let mut p: Vec<f32> = p[..n as usize * 3].to_vec();
+        p.extend([1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 5.0, 5.0, 0.0]);
+        let mut i = i[..36].to_vec();
+        i.extend([n, n + 1, n + 2]);
+        let c = inspect(&p, &i).1;
+        assert_eq!((c.shells, c.open, c.non_manifold), (1, 2, 1));
+    }
+
+    #[test]
+    fn check_counts_separate_shells() {
+        let ((mut p, mut i), (q, j)) = (cuboid([0.0; 3], [1.0; 3]), cuboid([5.0; 3], [1.0; 3]));
+        let n = p.len() as u32 / 3;
+        p.extend(q);
+        i.extend(j.iter().map(|k| k + n));
+        assert_eq!(inspect(&p, &i).1, Check { shells: 2, ..Default::default() });
+        assert_eq!(inspect(&[], &[]).1, Check::default());
     }
 
     #[test]

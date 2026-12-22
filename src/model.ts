@@ -1,6 +1,7 @@
 // Decodes the binary payload produced by `src-tauri/src/step/pack.rs`.
 
 import type { Mass } from "./mass";
+import type { Check } from "./mesh-check";
 
 export type Range = [offset: number, length: number];
 
@@ -12,6 +13,8 @@ export interface ShellHeader {
   bbox: [number, number, number, number, number, number];
   /** Absent in payloads packed before mass properties. */
   mass?: Mass;
+  /** Absent in payloads packed before mesh checks. `lines`: see `lineRanges`. */
+  check?: Check & { lines: Range };
   positions: Range;
   normals: Range;
   indices: Range;
@@ -41,6 +44,7 @@ export interface ModelHeader {
   /** Absent in payloads packed before STL support: treat as "step". */
   format?: "step" | "stl";
   fileName: string;
+  /** For STL files, what the user says they are in. */
   units: string | null;
   schema: string | null;
   originatingSystem: string | null;
@@ -63,6 +67,8 @@ export interface ShellData {
   /** Both empty for STL, which has no B-rep faces. */
   faceRanges: Uint32Array;
   faceGeoms: Float32Array;
+  /** Both ends of each edge that `header.check` counts. */
+  problems: Float32Array;
 }
 
 export interface DecodedModel {
@@ -91,6 +97,7 @@ export function decodeModel(buf: ArrayBuffer): DecodedModel {
     edges: f32(h.edges),
     faceRanges: u32(h.faceRanges),
     faceGeoms: h.faceGeoms ? f32(h.faceGeoms) : new Float32Array(),
+    problems: h.check ? f32(h.check.lines) : new Float32Array(),
   }));
   return { header, shells, bytes: buf.byteLength };
 }

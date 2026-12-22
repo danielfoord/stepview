@@ -10,7 +10,7 @@
 
 use super::graph::Node;
 use super::{Model, ShellMesh};
-use crate::mass::Mass;
+use crate::mass::{Check, Mass};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -40,6 +40,7 @@ struct ShellHeader<'a> {
     failed_faces: usize,
     bbox: [f32; 6],
     mass: &'a Mass,
+    check: CheckHeader,
     positions: [usize; 2],
     normals: [usize; 2],
     indices: [usize; 2],
@@ -47,6 +48,19 @@ struct ShellHeader<'a> {
     edges: [usize; 2],
     face_ranges: [usize; 2],
     face_geoms: [usize; 2],
+}
+
+/// [`Check`], with its lines in the blob.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckHeader {
+    shells: usize,
+    open: usize,
+    non_manifold: usize,
+    flipped: usize,
+    inside_out: bool,
+    dropped: usize,
+    lines: [usize; 2],
 }
 
 #[derive(Serialize)]
@@ -132,6 +146,18 @@ pub fn pack(model: &Model) -> Vec<u8> {
     out
 }
 
+fn check_header(c: &Check, blob: &mut Blob) -> CheckHeader {
+    CheckHeader {
+        shells: c.shells,
+        open: c.open,
+        non_manifold: c.non_manifold,
+        flipped: c.flipped,
+        inside_out: c.inside_out,
+        dropped: c.dropped,
+        lines: blob.f32s(&c.lines),
+    }
+}
+
 fn shell_header<'a>(step_id: u64, m: &'a ShellMesh, blob: &mut Blob) -> ShellHeader<'a> {
     let face_ranges: Vec<u32> = m.face_ranges.iter().flatten().copied().collect();
     ShellHeader {
@@ -141,6 +167,7 @@ fn shell_header<'a>(step_id: u64, m: &'a ShellMesh, blob: &mut Blob) -> ShellHea
         failed_faces: m.failed_faces,
         bbox: m.bbox,
         mass: &m.mass,
+        check: check_header(&m.check, blob),
         positions: blob.f32s(&m.positions),
         normals: blob.f32s(&m.normals),
         indices: blob.u32s(&m.indices),

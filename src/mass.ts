@@ -21,15 +21,15 @@ export interface Total {
   /** Null unless every body is closed. */
   centroid: THREE.Vector3 | null;
   exact: boolean;
-  /** Bodies without a volume, and why. */
-  open: { bodies: number; edges: number; flipped: number };
+  /** How many bodies have no volume; the mesh check shows why. */
+  open: number;
 }
 
 export function total(bodies: { mass: Mass; matrix: THREE.Matrix4 }[]): Total {
   // Cavities on their own are shown as the space they enclose.
   const solids = bodies.filter((b) => !b.mass.void);
   const counted = solids.length ? solids : bodies;
-  const open = { bodies: 0, edges: 0, flipped: 0 };
+  let open = 0;
   const moment = new THREE.Vector3();
   let area = 0;
   let volume = 0;
@@ -38,9 +38,7 @@ export function total(bodies: { mass: Mass; matrix: THREE.Matrix4 }[]): Total {
     const scale = Math.cbrt(Math.abs(matrix.determinant()));
     area += mass.area * scale ** 2;
     if (mass.volume === null || !mass.centroid) {
-      open.bodies++;
-      open.edges += mass.openEdges;
-      open.flipped += mass.flippedEdges;
+      open++;
       continue;
     }
     closed++;
@@ -51,7 +49,7 @@ export function total(bodies: { mass: Mass; matrix: THREE.Matrix4 }[]): Total {
   return {
     area,
     volume: closed ? volume : null,
-    centroid: closed && !open.bodies && volume > 0 ? moment.divideScalar(volume) : null,
+    centroid: closed && !open && volume > 0 ? moment.divideScalar(volume) : null,
     exact: counted.every((b) => b.mass.exact),
     open,
   };
@@ -64,14 +62,11 @@ export function massRows(t: Total, units: string | null, point: (v: THREE.Vector
   const unit = units === "metre" ? "m" : units;
   const show = (v: number, power: string) => `${t.exact ? "" : "≈ "}${number.format(v)}${unit ? ` ${unit}${power}` : ""}`;
   const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
-  const why = [t.open.edges && count(t.open.edges, "open edge"), t.open.flipped && count(t.open.flipped, "flipped edge")]
-    .filter(Boolean)
-    .join(", ");
   return [
     ["Volume", t.volume === null ? "open mesh" : show(t.volume, "³")],
     ["Surface area", show(t.area, "²")],
     ["Centroid", t.centroid && point(t.centroid)],
-    // Says what a volume leaves out, or why there is none.
-    [t.volume === null ? "Not closed" : "Not in volume", t.open.bodies ? `${count(t.open.bodies, "open part")}${why && ` (${why})`}` : null],
+    // What a volume leaves out.
+    [t.volume === null ? "Not closed" : "Not in volume", t.open ? count(t.open, "open part") : null],
   ];
 }

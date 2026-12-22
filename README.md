@@ -42,8 +42,8 @@ selected ones, as a mesh. STEP files are meshed again at the quality you choose.
 - **OBJ**: colours are stored on the vertices, so there is no separate material file.
 - **GLB** (binary glTF): with colours. Repeated parts share one mesh when kept separate.
 
-STL and OBJ don't record units, so STEP models are converted to millimetres, which slicers
-expect; GLB is in metres. A cavity always goes with its solid. Sections don't cut the
+STL and OBJ don't record units, so models are converted to millimetres, which slicers
+expect (an STL file only once you have set its units); GLB is in metres. A cavity always goes with its solid. Sections don't cut the
 exported mesh, and merging parts doesn't join them where they overlap.
 
 **Theme**: System (the default, which follows the operating system), Light or Dark, from
@@ -66,7 +66,17 @@ matches. `Esc` clears the search. Each tab keeps its own.
 **Volume, surface area and centroid** are listed for the selected part and for all visible
 parts. They are worked out from the mesh: exact for STL and for flat-faced STEP bodies,
 marked `≈` where STEP curves are approximated (a finer quality gets closer). Cavities
-inside a solid are subtracted. A body with gaps has no volume, and the panel says why.
+inside a solid are subtracted. A body with gaps has no volume; the mesh check shows
+where they are.
+
+**Mesh check**, in the right-hand panel, counts what is wrong with the visible parts: open
+edges (gaps and holes), non-manifold edges (more than two triangles), flipped edges (triangles
+that face opposite ways), STL bodies that are inside out, and triangles dropped when loading
+because they have no area. Show edges marks the edges on the model, in the colours of the list.
+
+**STL units**: STL files don't say what their lengths are in. Set it under Units in the Model
+panel, and sizes, volumes, measurements and mesh exports follow. The choice is kept for the
+next STL file. Nothing is scaled: it only says what the numbers mean.
 
 **View cube** (top right): click a face, edge or corner to look from there, keeping the zoom.
 It turns with the model and shows the X, Y and Z axes.
@@ -153,8 +163,9 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
-| `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body; totals of placed bodies |
+| `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body, and the mesh check; totals of placed bodies |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
+| `src/mesh-check.ts` | Adds up what the mesh check found (the check itself is in `mass.rs`) |
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialogs and writing |

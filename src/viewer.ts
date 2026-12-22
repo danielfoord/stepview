@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Caps, type CapLook } from "./caps";
@@ -15,6 +18,7 @@ import {
   type SectionPlane,
   type Solid,
 } from "./section";
+import { type Check, EDGE_KINDS, type EdgeKind, lineRanges } from "./mesh-check";
 import type { ViewColors } from "./theme";
 import { ViewCube } from "./view-cube";
 
@@ -83,6 +87,9 @@ export class ModelScene {
   view: ViewState | null = null;
 }
 
+/** Name of the object that holds the edges found by the mesh check. */
+const PROBLEMS = "problems";
+
 const SELECT_COLOR = new THREE.Color("#ffb020");
 
 export class Viewer {
@@ -98,6 +105,7 @@ export class Viewer {
   private active = this.none;
   private grid: THREE.GridHelper | null = null;
   private edgeMaterial: THREE.LineBasicMaterial;
+  private problemMaterials: Record<EdgeKind, LineMaterial>;
   private raycaster = new THREE.Raycaster();
   /** Bumped to cancel a running camera animation. */
   private animation = 0;
@@ -114,6 +122,8 @@ export class Viewer {
 
   mode: DisplayMode = "shaded-edges";
   showGrid = true;
+  /** Whether edges found by the mesh check are marked. */
+  showProblems = false;
   /** Empty when the selection is cleared; `mesh` when one body of a node was clicked. */
   onSelect: (nodes: SceneNode[], mesh: THREE.Mesh | null) => void = () => {};
   /** While set, clicks in the viewport go here instead of selecting. */
@@ -160,6 +170,12 @@ export class Viewer {
       transparent: true,
       opacity: 0.75,
     });
+
+    // Over everything else, or most would be hidden by the model.
+    const problem = () => new LineMaterial({ linewidth: 3.5, depthTest: false, transparent: true, toneMapped: false });
+    this.problemMaterials = { open: problem(), nonManifold: problem(), flipped: problem() };
+    this.clipped.push(...Object.values(this.problemMaterials));
+    this.colorProblems();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -214,9 +230,11 @@ export class Viewer {
         scene.geometries.push(edges);
       }
       // Open meshes have no inside to fill.
+      const problems = s.header.check ? this.problemGeometries(s.header.check, s.problems) : [];
+      scene.geometries.push(...problems.map((p) => p.geometry));
       const facing = winding(s.positions, s.indices);
       const closed = facing && { winding: facing, void: !!s.header.mass?.void };
-      return { g, edges, closed, capColor: s.colors && averageColor(s.colors), header: s.header, triangles: s.indices.length / 3 };
+      return { g, edges, problems, closed, capColor: s.colors && averageColor(s.colors), header: s.header, triangles: s.indices.length / 3 };
     });
 
     const closed: ClosedBody[] = [];
@@ -235,6 +253,17 @@ export class Viewer {
           lines.raycast = () => {};
           lines.name = "edges";
           mesh.add(lines);
+        }
+        if (sg.problems.length) {
+          const group = new THREE.Group();
+          group.name = PROBLEMS;
+          for (const { kind, geometry } of sg.problems) {
+            const lines = new LineSegments2(geometry, this.problemMaterials[kind]);
+            lines.raycast = () => {};
+            lines.renderOrder = 10;
+            group.add(lines);
+          }
+          mesh.add(group);
         }
         const info: MeshInfo = {
           node: owner,
@@ -401,6 +430,18 @@ export class Viewer {
     return m;
   }
 
+  private problemGeometries(check: Check, lines: Float32Array) {
+    const ranges = lineRanges(check);
+    return EDGE_KINDS.filter((kind) => check[kind]).map((kind) => {
+      const [first, count] = ranges[kind];
+      return { kind, geometry: new LineSegmentsGeometry().setPositions(lines.slice(first, first + count)) };
+    });
+  }
+
+  private colorProblems() {
+    for (const kind of EDGE_KINDS) this.problemMaterials[kind].color.set(this.colors[kind]);
+  }
+
   private highlightOf(base: THREE.Material) {
     let h = this.active.highlight.get(base);
     if (!h) {
@@ -427,6 +468,7 @@ export class Viewer {
     this.cube.dispose();
     this.cube = new ViewCube(colors);
     this.colorPlainParts();
+    this.colorProblems();
     this.applyMode();
     this.updateGrid();
   }
@@ -438,6 +480,12 @@ export class Viewer {
 
   setMode(mode: DisplayMode) {
     this.mode = mode;
+    this.applyMode();
+  }
+
+  /** Marks the edges found by the mesh check, in all models. */
+  setProblems(on: boolean) {
+    this.showProblems = on;
     this.applyMode();
   }
 
@@ -466,6 +514,8 @@ export class Viewer {
       (mesh.material as THREE.Material).depthWrite = surfaces && !xray;
       const lines = mesh.getObjectByName("edges");
       if (lines) lines.visible = edges;
+      const problems = mesh.getObjectByName(PROBLEMS);
+      if (problems) problems.visible = this.showProblems;
     }
     this.capsChanged = true;
     this.requestRender();

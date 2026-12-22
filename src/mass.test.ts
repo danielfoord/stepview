@@ -34,9 +34,9 @@ test("open bodies are left out of the volume, and said to be", () => {
   const t = total([{ mass: body(5), matrix: at(0) }, open]);
   assert.equal(t.volume, 5);
   assert.equal(t.centroid, null);
-  assert.equal(rows(t)["Not in volume"], "1 open part (4 open edges)");
+  assert.equal(rows(t)["Not in volume"], "1 open part");
   assert.equal(rows(total([open])).Volume, "open mesh");
-  assert.equal(rows(total([open]))["Not closed"], "1 open part (4 open edges)");
+  assert.equal(rows(total([open]))["Not closed"], "1 open part");
 });
 
 test("marks values from approximated curves", () => {

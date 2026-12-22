@@ -76,6 +76,8 @@ pub struct MeshOptions {
     bodies: Vec<usize>,
     /// How many bodies the model on screen has.
     total: usize,
+    /// What the user says an STL file's lengths are in.
+    units: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -112,7 +114,10 @@ pub async fn export_mesh(window: tauri::WebviewWindow, path: String, name: Strin
 }
 
 fn convert(source: &Path, target: &Path, options: MeshOptions, progress: &(dyn Fn(Progress) + Sync)) -> Result<MeshExport, String> {
-    let model = crate::load_model(source, Quality::parse(Some(&options.quality)), progress)?;
+    let mut model = crate::load_model(source, Quality::parse(Some(&options.quality)), progress)?;
+    if model.units.is_none() {
+        model.units = options.units;
+    }
     progress(Progress::Packing);
     let selection = Selection { bodies: options.bodies.into_iter().collect(), total: options.total };
     let written = mesh::write_file(target, &model, &selection, options.format, options.separate)?;
@@ -184,6 +189,22 @@ mod tests {
         };
         assert!(run("draft", "stl") < run("fine", "obj"));
         assert_eq!(run("fine", "glb"), run("fine", "stl"));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn stl_units_chosen_by_the_user_are_converted() {
+        let d = dir("export-units");
+        let run = |source: &Path, units: Option<&str>| {
+            let options = serde_json::json!({ "format": "stl", "quality": "normal", "separate": false, "bodies": [0], "total": 1, "units": units });
+            let target = d.join(format!("{units:?}.stl"));
+            convert(source, &target, serde_json::from_value(options).unwrap(), &|_| {}).unwrap();
+            crate::load_model(&target, Quality::Normal, &|_| {}).unwrap().shells[0].1.as_ref().unwrap().bbox
+        };
+        let source = d.join("source.stl");
+        std::fs::write(&source, "solid s\nfacet\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 2 3\nendloop\nendfacet\nendsolid").unwrap();
+        assert_eq!(run(&source, None), [0.0, 0.0, 0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(run(&source, Some("in")), [0.0, 0.0, 0.0, 25.4, 50.8, 76.2]);
         std::fs::remove_dir_all(d).unwrap();
     }
 

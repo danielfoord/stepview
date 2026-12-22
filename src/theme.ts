@@ -59,6 +59,10 @@ export function viewColors() {
     cubeFace: get("cube-face"),
     cubeText: get("cube-text"),
     cubeLine: get("cube-line"),
+    /** Edges found by the mesh check. */
+    open: get("problem-open"),
+    nonManifold: get("problem-many"),
+    flipped: get("problem-flipped"),
     accent: get("accent"),
     x: get("axis-x"),
     y: get("axis-y"),

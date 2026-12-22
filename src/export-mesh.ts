@@ -11,6 +11,8 @@ export interface MeshOptions {
   bodies: number[];
   /** `ModelHeader.bodies`: tells whether the file is still the one on screen. */
   total: number;
+  /** What the lengths are in; the file's own units come first. */
+  units: string | null;
 }
 
 export interface MeshExport {
