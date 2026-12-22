@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Caps, type CapLook } from "./caps";
 import type { DecodedModel, TreeData } from "./model";
+import {
+  axisPlane,
+  entry,
+  facePlane,
+  isInside,
+  placePlane,
+  solids,
+  winding,
+  type ClosedBody,
+  type SectionPlane,
+  type Solid,
+} from "./section";
 import type { ViewColors } from "./theme";
 import { ViewCube } from "./view-cube";
 
@@ -25,13 +38,18 @@ export interface MeshInfo {
 
 export type DisplayMode = "shaded-edges" | "shaded" | "edges" | "xray";
 export type ViewName = "iso" | "front" | "back" | "top" | "bottom" | "left" | "right";
-export type Axis = "x" | "y" | "z";
+
+/** A spot on the model. */
+export interface Hit extends THREE.Intersection {
+  /** The section plane, if it is on a cut surface. There is no triangle then. */
+  cap?: THREE.Plane;
+}
 
 /** Display settings that are kept per scene. */
 export interface DisplaySettings {
   mode: DisplayMode;
   ortho: boolean;
-  clip: { on: boolean; axis: Axis; flip: boolean; pos: number };
+  section: { on: boolean; planes: SectionPlane[] };
 }
 
 /** How a scene was last shown, restored when it is shown again. */
@@ -50,6 +68,10 @@ export class ModelScene {
   readonly geometries: THREE.BufferGeometry[] = [];
   readonly meshes: THREE.Mesh[] = [];
   readonly selected = new Set<THREE.Mesh>();
+  /** Bodies that a section fills. */
+  solids: Solid[] = [];
+  /** Colours of cut surfaces, for bodies with several colours. */
+  readonly capColors = new Map<THREE.Mesh, THREE.Color>();
   readonly box = new THREE.Box3();
   root: SceneNode | null = null;
   model: DecodedModel | null = null;
@@ -77,8 +99,12 @@ export class Viewer {
   private raycaster = new THREE.Raycaster();
   /** Bumped to cancel a running camera animation. */
   private animation = 0;
-  private clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
-  private clipping = false;
+  private section: DisplaySettings["section"] = { on: false, planes: [axisPlane("x")] };
+  /** The section planes in the model; none if it is off. */
+  private clipPlanes: THREE.Plane[] = [];
+  private caps = new Caps();
+  private capsChanged = true;
+  private onPickFace: ((plane: SectionPlane | null) => void) | null = null;
   private needsRender = true;
   private headlight = new THREE.DirectionalLight(0xffffff, 1.6);
 
@@ -92,7 +118,7 @@ export class Viewer {
   onClick: ((x: number, y: number) => void) | null = null;
   /** After each rendered frame, to keep page overlays on the model. */
   onFrame: () => void = () => {};
-  /** Materials of extra objects that the section plane should cut too. */
+  /** Materials of extra objects that a section should cut too. */
   readonly clipped: THREE.Material[] = [];
 
   constructor(
@@ -100,7 +126,7 @@ export class Viewer {
     private colors: ViewColors,
   ) {
     this.cube = new ViewCube(colors);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
@@ -185,9 +211,13 @@ export class Viewer {
         edges.setAttribute("position", new THREE.BufferAttribute(s.edges, 3));
         scene.geometries.push(edges);
       }
-      return { g, edges, header: s.header, triangles: s.indices.length / 3 };
+      // Open meshes have no inside to fill.
+      const facing = winding(s.positions, s.indices);
+      const closed = facing && { winding: facing, void: !!s.header.mass?.void };
+      return { g, edges, closed, capColor: s.colors && averageColor(s.colors), header: s.header, triangles: s.indices.length / 3 };
     });
 
+    const closed: ClosedBody[] = [];
     let nextId = 0;
     const build = (t: TreeData, parent: SceneNode | null): SceneNode => {
       const node: SceneNode = { id: nextId++, name: t.name, parent, children: [], meshes: [], visible: true };
@@ -212,6 +242,8 @@ export class Viewer {
           failedFaces: sg.header.failedFaces,
         };
         mesh.userData = info;
+        if (sg.closed) closed.push({ mesh, ...sg.closed });
+        if (sg.capColor) scene.capColors.set(mesh, sg.capColor);
         scene.group.add(mesh);
         scene.meshes.push(mesh);
         owner.meshes.push(mesh);
@@ -231,6 +263,7 @@ export class Viewer {
       return node;
     };
     scene.root = build(model.header.tree, null);
+    scene.solids = solids(closed);
 
     scene.group.updateMatrixWorld(true);
     // Union of per-mesh boxes, skipping any that aren't finite, so one bad
@@ -266,7 +299,7 @@ export class Viewer {
     else if (to.settings) this.applySettings(to.settings);
     this.applyMode();
     this.updateGrid();
-    this.setClip(this.clipping, this.clipAxis, this.clipFlip, this.clipPos);
+    this.setSection(this.section.on);
     if (!to.view && to !== this.none) this.setView("iso", false);
     this.requestRender();
   }
@@ -284,6 +317,8 @@ export class Viewer {
     scene.materials.clear();
     scene.highlight.clear();
     scene.selected.clear();
+    scene.solids = [];
+    scene.capColors.clear();
   }
 
   /** The current display settings, for a scene to start with. */
@@ -291,7 +326,7 @@ export class Viewer {
     return {
       mode: this.mode,
       ortho: this.isOrtho,
-      clip: { on: this.clipping, axis: this.clipAxis, flip: this.clipFlip, pos: this.clipPos },
+      section: { on: this.section.on, planes: [...this.section.planes] },
     };
   }
 
@@ -314,10 +349,7 @@ export class Viewer {
     this.mode = s.mode;
     this.camera = s.ortho ? this.ortho : this.persp;
     this.controls.object = this.camera;
-    this.clipping = s.clip.on;
-    this.clipAxis = s.clip.axis;
-    this.clipFlip = s.clip.flip;
-    this.clipPos = s.clip.pos;
+    this.section = { on: s.section.on, planes: [...s.section.planes] };
   }
 
   private restoreView(v: ViewState) {
@@ -432,6 +464,7 @@ export class Viewer {
       const lines = mesh.getObjectByName("edges");
       if (lines) lines.visible = edges;
     }
+    this.capsChanged = true;
     this.requestRender();
   }
 
@@ -478,36 +511,55 @@ export class Viewer {
 
   // -------------------------------------------------------------- section
 
-  get clipOn() {
-    return this.clipping;
+  get sectionOn() {
+    return this.section.on;
   }
 
-  clipAxis: Axis = "x";
-  clipFlip = false;
-  clipPos = 0.5;
+  get sectionPlanes(): readonly SectionPlane[] {
+    return this.section.planes;
+  }
 
-  /** Section plane along an axis; `t` in 0..1 across the model box. */
-  setClip(on: boolean, axis: Axis = this.clipAxis, flip = this.clipFlip, t = this.clipPos) {
-    this.clipping = on;
-    this.clipAxis = axis;
-    this.clipFlip = flip;
-    this.clipPos = t;
-    const planes = on && !this.modelBox.isEmpty() ? [this.clipPlane] : [];
-    if (planes.length) {
-      const i = { x: 0, y: 1, z: 2 }[axis];
-      const n = new THREE.Vector3();
-      n.setComponent(i, flip ? 1 : -1);
-      const min = this.modelBox.min.getComponent(i);
-      const max = this.modelBox.max.getComponent(i);
-      const at = min + (max - min) * t;
-      // Plane keeps points where n·p + d >= 0.
-      this.clipPlane.set(n, flip ? -at : at);
-    }
-    for (const m of [...this.allMaterials(), this.edgeMaterial, ...this.clipped]) {
-      m.clippingPlanes = planes;
-      m.needsUpdate = true;
-    }
+  /** Cuts away everything behind any of the planes. */
+  setSection(on: boolean, planes: readonly SectionPlane[] = this.section.planes) {
+    this.section = { on, planes: [...planes] };
+    this.clipPlanes = on && !this.modelBox.isEmpty() ? planes.map((p) => placePlane(p, this.modelBox)) : [];
+    for (const m of [...this.allMaterials(), this.edgeMaterial, ...this.clipped]) m.clippingPlanes = this.clipPlanes;
     this.requestRender();
+  }
+
+  /** Has the next click choose a face for a section plane. The callback gets null if it hits nothing. */
+  pickFace(done: ((plane: SectionPlane | null) => void) | null) {
+    this.onPickFace = done;
+    this.renderer.domElement.classList.toggle("picking", !!done);
+  }
+
+  private facePlaneAt(x: number, y: number): SectionPlane | null {
+    const hit = this.hit(x, y);
+    if (!hit) return null;
+    const normal = hit.cap
+      ? hit.cap.normal.clone()
+      : hit.face!.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld));
+    // Towards the viewer, also if the mesh is inside out.
+    if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();
+    return facePlane(hit.point, normal, this.modelBox);
+  }
+
+  /** Whether cut solids are filled: not where one can see through them. */
+  private get capped() {
+    return this.clipPlanes.length > 0 && (this.mode === "shaded" || this.mode === "shaded-edges");
+  }
+
+  private updateCaps() {
+    this.capsChanged = false;
+    const looks: CapLook[] = [];
+    this.active.solids.forEach((solid, hatch) => {
+      const { mesh } = solid[0];
+      if (!mesh.visible) return;
+      const color = (this.active.capColors.get(mesh) ?? this.baseOf(mesh).color).clone();
+      if (this.selected.has(mesh)) color.lerp(SELECT_COLOR, 0.6);
+      looks.push({ solid, color, hatch });
+    });
+    this.caps.set(looks);
   }
 
   // --------------------------------------------------------------- camera
@@ -642,6 +694,7 @@ export class Viewer {
     for (let p = node.parent; p; p = p.parent) {
       p.visible = p.children.some((c) => c.visible) || p.meshes.some((m) => m.visible);
     }
+    this.capsChanged = true;
     this.requestRender();
   }
 
@@ -681,6 +734,11 @@ export class Viewer {
       if (moved > 4) return;
       const region = this.cubeRegion(e.clientX, e.clientY);
       if (region) return this.lookFrom(region);
+      if (this.onPickFace) {
+        const done = this.onPickFace;
+        this.pickFace(null);
+        return done(this.facePlaneAt(e.clientX, e.clientY));
+      }
       if (this.onClick) return this.onClick(e.clientX, e.clientY);
       const hit = this.pick(e.clientX, e.clientY);
       if (hit) this.select([(hit.userData as MeshInfo).node], hit);
@@ -712,28 +770,41 @@ export class Viewer {
     return (this.hit(x, y)?.object as THREE.Mesh | undefined) ?? null;
   }
 
-  /** The nearest visible, uncut surface under a page position. */
-  hit(x: number, y: number): THREE.Intersection | null {
+  /** The nearest visible surface under a page position, which can be a cut one. */
+  hit(x: number, y: number): Hit | null {
     if (this.cubeRegion(x, y)) return null; // the view cube is in front
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    if (this.capped) {
+      const e = entry(this.raycaster.ray, this.clipPlanes);
+      const solid = e && this.active.solids.find((s) => s[0].mesh.visible && isInside(this.raycaster, e.distance, s));
+      if (solid) {
+        const point = this.raycaster.ray.at(e.distance, new THREE.Vector3());
+        return { distance: e.distance, point, object: solid[0].mesh, cap: e.plane };
+      }
+    }
     const candidates = this.meshes.filter((m) => m.visible);
     const hits = this.raycaster.intersectObjects(candidates, false);
     return hits.find((h) => !this.isCut(h.point)) ?? null;
   }
 
-  /** Whether the section plane removes a point. */
+  /** Whether the section removes a point. */
   isCut(p: THREE.Vector3): boolean {
-    return this.clipping && this.clipPlane.distanceToPoint(p) < 0;
+    return this.clipPlanes.some((c) => c.distanceToPoint(p) < 0);
   }
 
-  /** Whether `mesh` itself hides a point (within `tol`) from the camera. */
+  /** Whether `mesh` itself, or its cut surface, hides a point (within `tol`) from the camera. */
   isHidden(p: THREE.Vector3, mesh: THREE.Mesh, tol: number): boolean {
     const ndc = p.clone().project(this.camera);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
     const { origin, direction } = this.raycaster.ray;
     const depth = p.clone().sub(origin).dot(direction);
+    if (this.capped) {
+      const e = entry(this.raycaster.ray, this.clipPlanes);
+      const solid = this.active.solids.find((s) => s.some((l) => l.mesh === mesh));
+      if (e && solid && e.distance < depth - tol && isInside(this.raycaster, e.distance, solid)) return true;
+    }
     return this.raycaster
       .intersectObject(mesh, false)
       .some((h) => h.distance < depth - tol && !this.isCut(h.point));
@@ -791,6 +862,7 @@ export class Viewer {
       renderer.setPixelRatio(scale);
       renderer.setViewport(0, 0, size.x, size.y);
       renderer.clear();
+      this.drawCaps();
       renderer.render(scene, camera);
       out.width = renderer.domElement.width;
       out.height = renderer.domElement.height;
@@ -830,6 +902,15 @@ export class Viewer {
     this.headlight.target.position.copy(this.controls.target);
   }
 
+  private drawCaps() {
+    if (!this.capped) return;
+    if (this.capsChanged) this.updateCaps();
+    const height = this.isOrtho
+      ? (this.ortho.userData.height ?? 2) / this.ortho.zoom
+      : 2 * this.camera.position.distanceTo(this.controls.target) * Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
+    this.caps.draw(this.renderer, this.camera, this.clipPlanes, height / this.size.y);
+  }
+
   private draw() {
     const { renderer } = this;
     // Viewport/scissor take CSS pixels (the renderer applies the pixel ratio).
@@ -839,11 +920,21 @@ export class Viewer {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
     renderer.clear();
+    this.drawCaps();
     renderer.render(this.scene, this.camera);
 
     this.cube.render(renderer, w, h, this.camera.quaternion);
     this.onFrame();
   }
+}
+
+/** The average of a body's vertex colours. */
+function averageColor(rgb: Uint8Array) {
+  const sum = [0, 0, 0];
+  for (let i = 0; i < rgb.length; i++) sum[i % 3] += rgb[i];
+  const [r, g, b] = sum.map((s) => s / (rgb.length / 3) / 255);
+  // As the vertex colours themselves, which are not converted.
+  return new THREE.Color(r, g, b);
 }
 
 export function collectMeshes(node: SceneNode, out: THREE.Mesh[] = []): THREE.Mesh[] {

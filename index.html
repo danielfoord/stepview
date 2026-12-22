@@ -96,13 +96,8 @@
         </div>
 
         <div id="section-bar" class="floating section-bar" hidden>
-          <div class="group small" role="group" aria-label="Section axis">
-            <button data-axis="x" class="active">X</button>
-            <button data-axis="y">Y</button>
-            <button data-axis="z">Z</button>
-          </div>
-          <input id="section-pos" type="range" min="0" max="1000" value="500" />
-          <button id="section-flip" class="ghost small" title="Flip side">Flip</button>
+          <div id="section-planes"></div>
+          <button id="section-add" class="ghost small" title="Cut with another plane too">Add plane</button>
         </div>
 
         <div id="drop" class="drop" hidden><div>Release to open</div></div>

@@ -147,10 +147,15 @@ export class MeasureTool {
     if (!hit || !scene?.model) return null;
     const mesh = hit.object as THREE.Mesh;
     const shell = scene.model.shells[(mesh.userData as MeshInfo).shell];
-    const face = faceOfTriangle(shell.faceRanges, hit.faceIndex ?? -1);
+    const face = hit.cap ? -1 : faceOfTriangle(shell.faceRanges, hit.faceIndex ?? -1);
 
     const snapped = this.snap(x, y, mesh, scene);
     if (snapped) return { pick: snapped, mesh, face };
+
+    if (hit.cap) {
+      const geom: FaceGeom = { kind: "plane", point: hit.point.clone(), normal: hit.cap.normal.clone().negate() };
+      return { pick: { on: "face", point: hit.point.clone(), geom, cut: true }, mesh, face: -1 };
+    }
 
     let geom: FaceGeom | null = null;
     if (scene.model.header.format === "stl") {
@@ -286,7 +291,7 @@ export class MeasureTool {
     const picks = this.current();
     const sections: Section[] = picks.map((k, i) => {
       const d = describe(k, len);
-      const title = stl && k.on === "face" ? "Triangle" : d.title;
+      const title = k.on !== "face" ? d.title : k.cut ? "Cut surface" : stl ? "Triangle" : d.title;
       return { title: picks.length > 1 ? `${i + 1}. ${title}` : title, rows: d.rows };
     });
     if (picks.length === 2) {

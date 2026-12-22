@@ -23,7 +23,7 @@ export type Pick =
   | { on: "vertex"; point: V }
   | { on: "edge"; point: V; edge: EdgeGeom }
   /** `geom` is null for free-form faces. */
-  | { on: "face"; point: V; geom: FaceGeom | null };
+  | { on: "face"; point: V; geom: FaceGeom | null; cut?: boolean };
 
 export interface Measurement {
   /** What `distance` is measured between. */

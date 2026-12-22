@@ -9,13 +9,13 @@ import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
+import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
 import { matchTrees } from "./tree-match";
 import { labelOf } from "./tree-search";
 import {
   Viewer,
   collectMeshes,
-  type Axis,
   type DisplayMode,
   type DisplaySettings,
   type MeshInfo,
@@ -675,10 +675,8 @@ $<HTMLSelectElement>("#sel-quality").addEventListener("change", (e) => {
 function syncToolbar() {
   $$("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === viewer.mode));
   toggle("#btn-ortho", viewer.isOrtho);
-  toggle("#btn-section", viewer.clipOn);
-  $("#section-bar").hidden = !viewer.clipOn;
-  $$("[data-axis]").forEach((b) => b.classList.toggle("active", b.dataset.axis === viewer.clipAxis));
-  $<HTMLInputElement>("#section-pos").value = String(Math.round(viewer.clipPos * 1000));
+  toggle("#btn-section", viewer.sectionOn);
+  stopPickingPlane();
   $<HTMLButtonElement>("#btn-export").disabled = !active?.scene;
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
@@ -707,22 +705,97 @@ function toggle(id: string, on?: boolean) {
 $("#btn-ortho").addEventListener("click", () => viewer.setProjection(toggle("#btn-ortho")));
 $("#btn-grid").addEventListener("click", () => viewer.setGrid(toggle("#btn-grid")));
 
+/** The section plane that waits for a click on a face. */
+let pickingPlane: number | null = null;
+
 function setSection(on: boolean) {
+  viewer.setSection(on);
   toggle("#btn-section", on);
-  $("#section-bar").hidden = !on;
-  viewer.setClip(on);
+  stopPickingPlane();
 }
-$("#btn-section").addEventListener("click", () => setSection(!$("#btn-section").classList.contains("on")));
-$$("[data-axis]").forEach((b) =>
-  b.addEventListener("click", () => {
-    $$("[data-axis]").forEach((x) => x.classList.toggle("active", x === b));
-    viewer.setClip(true, b.dataset.axis as Axis);
-  }),
-);
-$<HTMLInputElement>("#section-pos").addEventListener("input", (e) => {
-  viewer.setClip(true, viewer.clipAxis, viewer.clipFlip, Number((e.target as HTMLInputElement).value) / 1000);
+
+function stopPickingPlane() {
+  pickingPlane = null;
+  viewer.pickFace(null);
+  showSection();
+}
+
+function showSection() {
+  $("#section-bar").hidden = !viewer.sectionOn;
+  $("#section-add").hidden = viewer.sectionPlanes.length >= MAX_PLANES;
+  $("#section-planes").replaceChildren(...viewer.sectionPlanes.map(planeRow));
+}
+
+function planeRow(plane: SectionPlane, i: number) {
+  const change = (to: Partial<SectionPlane>) =>
+    viewer.setSection(true, viewer.sectionPlanes.map((p, j) => (j === i ? { ...p, ...to } : p)));
+  const button = (text: string, title: string, on: boolean, click: () => void) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.title = title;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", click);
+    return b;
+  };
+  const picking = pickingPlane === i;
+  const row = document.createElement("div");
+  row.className = "section-plane";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", `Section plane ${i + 1}`);
+
+  const kinds = document.createElement("div");
+  kinds.className = "group small";
+  for (const axis of ["x", "y", "z"] as const) {
+    const { normal } = axisPlane(axis);
+    kinds.append(
+      button(axis.toUpperCase(), `Cut across ${axis.toUpperCase()}`, !picking && plane.axis === axis, () => {
+        change({ axis, normal });
+        stopPickingPlane();
+      }),
+    );
+  }
+  kinds.append(
+    button(picking ? "Click a face…" : "Face", "Cut along a face of the model", picking || !plane.axis, () => {
+      if (picking) return stopPickingPlane();
+      pickingPlane = i;
+      viewer.pickFace((face) => {
+        if (face) change(face);
+        stopPickingPlane();
+      });
+      showSection();
+    }),
+  );
+
+  const pos = document.createElement("input");
+  pos.type = "range";
+  pos.min = "0";
+  pos.max = "1000";
+  pos.value = String(Math.round(plane.pos * 1000));
+  pos.setAttribute("aria-label", `Position of section plane ${i + 1}`);
+  pos.addEventListener("input", () => change({ pos: Number(pos.value) / 1000 }));
+
+  const flip = button("Flip", "Cut away the other side", false, () => change({ flip: !viewer.sectionPlanes[i].flip }));
+  flip.className = "ghost small";
+  flip.removeAttribute("aria-pressed");
+  row.append(kinds, pos, flip);
+  if (viewer.sectionPlanes.length > 1) {
+    const remove = button("×", "Remove this plane", false, () => {
+      viewer.setSection(true, viewer.sectionPlanes.filter((_, j) => j !== i));
+      stopPickingPlane();
+    });
+    remove.className = "ghost small";
+    remove.removeAttribute("aria-pressed");
+    remove.setAttribute("aria-label", `Remove section plane ${i + 1}`);
+    row.append(remove);
+  }
+  return row;
+}
+$("#btn-section").addEventListener("click", () => setSection(!viewer.sectionOn));
+$("#section-add").addEventListener("click", () => {
+  viewer.setSection(true, [...viewer.sectionPlanes, nextPlane([...viewer.sectionPlanes])]);
+  stopPickingPlane();
 });
-$("#section-flip").addEventListener("click", () => viewer.setClip(true, viewer.clipAxis, !viewer.clipFlip));
 
 const measureTool = new MeasureTool(viewer, $("#viewport"));
 measureTool.onChange = (sections) => {
@@ -869,7 +942,7 @@ window.addEventListener("keydown", (e) => {
       viewer.setProjection(toggle("#btn-ortho"));
       break;
     case "s":
-      setSection(!$("#btn-section").classList.contains("on"));
+      setSection(!viewer.sectionOn);
       break;
     case "m":
       setMeasure(!measureTool.on);
@@ -884,7 +957,8 @@ window.addEventListener("keydown", (e) => {
       if (selNodes.length) isolate(selNodes);
       break;
     case "Escape":
-      if (measureTool.on && measureTool.hasPicks) measureTool.clear();
+      if (pickingPlane !== null) stopPickingPlane();
+      else if (measureTool.on && measureTool.hasPicks) measureTool.clear();
       else if (measureTool.on) setMeasure(false);
       else viewer.select([]);
       break;

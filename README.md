@@ -13,8 +13,11 @@ meshes, built with Rust + Tauri 2 and a three.js frontend.
   and rendered with three.js using shared geometry per unique body.
 
 Features: model tree with show/hide/isolate, click-to-select with properties,
-shaded/edges/X-ray modes, section plane, ortho/perspective, standard views,
+shaded/edges/X-ray modes, section planes, ortho/perspective, standard views,
 drag & drop, ⌘O, "Open With…" / CLI file arguments, draft/normal/fine tessellation.
+
+**Section** (`S`): cut the model with up to three planes, each across X, Y or Z or along a face
+you click. Cut solids are filled and hatched; open meshes stay hollow.
 
 **Measure** (`M`): click a face, edge or corner to inspect it, then a second one to measure
 between them. The pointer snaps to corners and edges.
@@ -140,6 +143,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
 | `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body; totals of placed bodies |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
+| `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialog and writing |
 | `src/view-cube.ts` | Orientation cube |
