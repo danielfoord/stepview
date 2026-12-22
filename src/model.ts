@@ -1,6 +1,7 @@
 // Decodes the binary payload produced by `src-tauri/src/step/pack.rs`.
 
 import type { Mass } from "./mass";
+import type { ModelFormat } from "./formats";
 import type { Check } from "./mesh-check";
 import type { BodyInfo, Product } from "./metadata";
 
@@ -47,9 +48,9 @@ export interface TreeData {
 
 export interface ModelHeader {
   /** Absent in payloads packed before STL support: treat as "step". */
-  format?: "step" | "stl";
+  format?: ModelFormat;
   fileName: string;
-  /** For STL files, what the user says they are in. */
+  /** For files that have none, what the user says they are in. */
   units: string | null;
   schema: string | null;
   originatingSystem: string | null;
@@ -72,7 +73,7 @@ export interface ShellData {
   indices: Uint32Array;
   colors: Uint8Array | null;
   edges: Float32Array;
-  /** Both empty for STL, which has no B-rep faces. */
+  /** Both empty for meshes, which have no B-rep faces. */
   faceRanges: Uint32Array;
   faceGeoms: Float32Array;
   /** Both ends of each edge that `header.check` counts. */

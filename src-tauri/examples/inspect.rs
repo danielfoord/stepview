@@ -1,5 +1,5 @@
 //! Headless check of the loader:
-//! `cargo run --release --example inspect -- file.step|file.stl [draft|normal|fine] [--out payload.stpv] [--export mesh.stl|obj|glb [--separate]]`
+//! `cargo run --release --example inspect -- file.step|stl|obj|3mf [draft|normal|fine] [--out payload.stpv] [--export mesh.stl|obj|glb [--separate]]`
 //!
 //! `--out` writes the packed payload the frontend receives (used by the
 //! browser preview, see src/devmock.ts). `--export` writes the whole model as a mesh.
@@ -36,7 +36,7 @@ fn main() {
     let export = option("--export");
     let separate = args.iter().any(|a| a == "--separate");
     args.retain(|a| a != "--separate");
-    let path = args.first().cloned().expect("usage: inspect <file.step|file.stl> [draft|normal|fine] [--out file]");
+    let path = args.first().cloned().expect("usage: inspect <file.step|stl|obj|3mf> [draft|normal|fine] [--out file]");
     let quality = step::Quality::parse(args.get(1).map(String::as_str));
     let t = std::time::Instant::now();
     let model = match stepview_lib::load_model(Path::new(&path), quality, &|_| {}) {

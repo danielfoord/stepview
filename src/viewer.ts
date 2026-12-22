@@ -251,7 +251,8 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
       g.setAttribute("normal", new THREE.BufferAttribute(s.normals, 3));
-      if (s.colors) g.setAttribute("color", new THREE.BufferAttribute(s.colors, 3, true));
+      const colors = s.colors && linearColors(s.colors);
+      if (colors) g.setAttribute("color", new THREE.BufferAttribute(colors, 3, true));
       g.setIndex(new THREE.BufferAttribute(s.indices, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
@@ -267,7 +268,7 @@ export class Viewer {
       scene.geometries.push(...problems.map((p) => p.geometry));
       const facing = winding(s.positions, s.indices);
       const closed = facing && { winding: facing, void: !!s.header.mass?.void };
-      return { g, edges, problems, closed, capColor: s.colors && averageColor(s.colors), header: s.header, triangles: s.indices.length / 3 };
+      return { g, edges, problems, closed, capColor: colors && averageColor(colors), header: s.header, triangles: s.indices.length / 3 };
     });
 
     const closed: ClosedBody[] = [];
@@ -1142,12 +1143,17 @@ function boxOf(meshes: THREE.Mesh[], placement: (m: THREE.Mesh) => THREE.Matrix4
   return box;
 }
 
+/** Vertex colours are used as they are, so they have to be linear: three.js converts only materials. */
+function linearColors(srgb: Uint8Array): Uint16Array {
+  const linear = Uint16Array.from({ length: 256 }, (_, v) => Math.round(new THREE.Color().setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r * 65535));
+  return Uint16Array.from(srgb, (v) => linear[v]);
+}
+
 /** The average of a body's vertex colours. */
-function averageColor(rgb: Uint8Array) {
+function averageColor(rgb: Uint16Array) {
   const sum = [0, 0, 0];
   for (let i = 0; i < rgb.length; i++) sum[i % 3] += rgb[i];
-  const [r, g, b] = sum.map((s) => s / (rgb.length / 3) / 255);
-  // As the vertex colours themselves, which are not converted.
+  const [r, g, b] = sum.map((s) => s / (rgb.length / 3) / 65535);
   return new THREE.Color(r, g, b);
 }
 

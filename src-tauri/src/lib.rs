@@ -1,11 +1,14 @@
 mod export;
 pub mod mass;
 pub mod mesh;
+pub mod obj;
 mod recent;
 pub mod step;
 pub mod stl;
 mod theme;
+pub mod threemf;
 mod watch;
+pub mod weld;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -19,13 +22,13 @@ fn extension(p: &Path) -> Option<String> {
     p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
 }
 
-/// A file this viewer opens: STEP or STL.
+/// A file this viewer opens. Mirrored in src/formats.ts.
 fn is_model(p: &Path) -> bool {
-    matches!(extension(p).as_deref(), Some("step" | "stp" | "stl"))
+    matches!(extension(p).as_deref(), Some("step" | "stp" | "stl" | "obj" | "3mf"))
 }
 
-/// Loads a STEP or STL file, chosen by extension. `quality` applies to STEP
-/// tessellation only; STL files are already triangles.
+/// Loads a model file, by its extension. `quality` applies to STEP tessellation
+/// only; the other formats are meshes already.
 pub fn load_model(
     path: &Path,
     quality: step::Quality,
@@ -33,11 +36,13 @@ pub fn load_model(
 ) -> Result<step::Model, String> {
     match extension(path).as_deref() {
         Some("stl") => stl::load(path, progress),
+        Some("obj") => obj::load(path, progress),
+        Some("3mf") => threemf::load(path, progress),
         _ => step::load(path, quality, progress),
     }
 }
 
-/// Loads a STEP or STL file, returning the packed binary model. `reload` is for a
+/// Loads a model file, returning the packed binary model. `reload` is for a
 /// file that is open already.
 #[tauri::command]
 async fn open_model(app: AppHandle, path: String, quality: Option<String>, reload: Option<bool>) -> Result<Response, String> {

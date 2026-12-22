@@ -55,6 +55,22 @@
         "role": "Viewer",
         "mimeType": "model/stl",
         "rank": "Alternate"
+      },
+      {
+        "ext": ["3mf", "3MF"],
+        "name": "3MF model",
+        "description": "3D Manufacturing Format model",
+        "role": "Viewer",
+        "mimeType": "model/3mf",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["obj", "OBJ"],
+        "name": "OBJ mesh",
+        "description": "Wavefront OBJ mesh",
+        "role": "Viewer",
+        "mimeType": "model/obj",
+        "rank": "Alternate"
       }
     ]
   }

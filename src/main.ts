@@ -8,6 +8,7 @@ import { composeImage, imageName, saveImage } from "./export-image";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
 import { report } from "./mesh-check";
+import { dialogFilters, formatOf, isMesh, lacksUnits } from "./formats";
 import { sections } from "./metadata";
 import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
@@ -49,7 +50,7 @@ interface Tab {
   path: string;
   name: string;
   quality: string;
-  /** What an STL file's lengths are in, as the user says; the file doesn't. */
+  /** What the lengths of an STL or OBJ file are in, as the user says; the file doesn't. */
   units: string | null;
   /** Display settings when it was opened, used when it is first shown. */
   settings: DisplaySettings;
@@ -74,9 +75,9 @@ interface Tab {
   again: boolean;
 }
 
-/** Where the last units chosen for an STL file are kept, for the next one. */
-const STL_UNITS = "stl-units";
-const stlUnits = (s: string | null) => (s && ["mm", "cm", "m", "in"].includes(s) ? s : null);
+/** Where the last units chosen for a file without them are kept, for the next one. */
+const MESH_UNITS = "stl-units";
+const meshUnits = (s: string | null) => (s && ["mm", "cm", "m", "in"].includes(s) ? s : null);
 
 const tabs: Tab[] = [];
 let active: Tab | null = null;
@@ -85,8 +86,8 @@ const queue: Tab[] = [];
 let loadingTab: Tab | null = null;
 
 const root = () => active?.scene?.root ?? null;
-/** STL tabs have no tessellation quality: by the loaded model, else by extension. */
-const isStlTab = (t: Tab) => (t.model ? t.model.header.format === "stl" : /\.stl$/i.test(t.path));
+/** Mesh tabs have no tessellation quality: by the loaded model, else by extension. */
+const isMeshTab = (t: Tab) => isMesh(t.model ? t.model.header.format : formatOf(t.path));
 
 function addTab(path: string): Tab {
   const name = path.split(/[\\/]/).pop() ?? path;
@@ -114,7 +115,7 @@ function addTab(path: string): Tab {
     path,
     name,
     quality: $<HTMLSelectElement>("#sel-quality").value,
-    units: stlUnits(localStorage.getItem(STL_UNITS)),
+    units: meshUnits(localStorage.getItem(MESH_UNITS)),
     settings: viewer.settings(),
     status: "queued",
     stage: { text: "Waiting for other files…", frac: 0 },
@@ -241,12 +242,7 @@ async function chooseFiles() {
   const picked = await open({
     multiple: true,
     directory: false,
-    filters: [
-      { name: "STEP or STL", extensions: ["step", "stp", "stl", "STEP", "STP", "STL"] },
-      { name: "STEP", extensions: ["step", "stp", "STEP", "STP"] },
-      { name: "STL", extensions: ["stl", "STL"] },
-      { name: "All files", extensions: ["*"] },
-    ],
+    filters: dialogFilters(),
   });
   if (picked?.length) openPaths(picked);
 }
@@ -290,7 +286,7 @@ async function load(tab: Tab) {
     await nextFrame();
     if (tab.closed) return;
     const decoded = decodeModel(buf);
-    if (decoded.header.format === "stl") decoded.header.units = tab.units;
+    if (lacksUnits(decoded.header.format)) decoded.header.units = tab.units;
     const old = tab.scene;
     const scene = viewer.load(decoded);
     scene.settings = tab.settings;
@@ -479,23 +475,23 @@ function propsTable(rows: [string, string | number | Node | null | undefined][])
   return dl;
 }
 
-/** Has the user say what an STL file's lengths are in. */
+/** Has the user say what the lengths of an STL or OBJ file are in. */
 function unitsChoice(tab: Tab) {
   const select = document.createElement("select");
-  select.id = "stl-units";
-  select.title = "STL files don't say what their lengths are in";
+  select.id = "mesh-units";
+  select.title = "This file doesn't say what its lengths are in";
   select.setAttribute("aria-label", "Units");
   for (const [value, label] of [["", "not set"], ["mm", "mm"], ["cm", "cm"], ["m", "m"], ["in", "inch"]]) {
     select.add(new Option(label, value, false, value === (tab.units ?? "")));
   }
   select.addEventListener("change", () => {
-    tab.units = stlUnits(select.value);
-    localStorage.setItem(STL_UNITS, select.value);
+    tab.units = meshUnits(select.value);
+    localStorage.setItem(MESH_UNITS, select.value);
     if (tab.model) tab.model.header.units = tab.units;
     renderStats();
     renderSelection(tab.selNodes, tab.selMesh);
     measureTool.refresh();
-    $("#stl-units").focus();
+    $("#mesh-units").focus();
   });
   return select;
 }
@@ -509,7 +505,7 @@ function renderCheck(meshes: THREE.Mesh[]) {
     $("#check").innerHTML = '<p class="muted">—</p>';
     return;
   }
-  const r = report(checks, active?.model?.header.format === "stl");
+  const r = report(checks, isMesh(active?.model?.header.format));
   button.disabled = !r.edges;
   const verdict = document.createElement("p");
   verdict.textContent = r.problems.length ? "This mesh has problems:" : "No problems found.";
@@ -539,7 +535,7 @@ function renderStats() {
     return;
   }
   const h = m.header;
-  const stl = h.format === "stl";
+  const mesh = isMesh(h.format);
   const meshes = collectMeshes(r);
   const tris = meshes.reduce((s, x) => s + (x.userData as MeshInfo).triangles, 0);
   const visible = meshes.filter((x) => x.visible);
@@ -549,20 +545,20 @@ function renderStats() {
   $("#stats").replaceChildren(
     propsTable([
       ["File", h.fileName],
-      [stl ? "Format" : "Schema", h.schema],
-      [stl ? "Header" : "Created by", h.originatingSystem],
-      ["Units", stl ? unitsChoice(active) : (h.units ?? "unknown")],
+      [mesh ? "Format" : "Schema", h.schema],
+      [h.format === "stl" ? "Header" : "Created by", h.originatingSystem],
+      ["Units", lacksUnits(h.format) ? unitsChoice(active) : (h.units ?? "unknown")],
       ["Size", dims(viewer.box)],
       ...massOf(visible),
       ["Volume and area of", visible.length && visible.length < meshes.length ? "visible parts" : null],
       ["Parts", countLeaves(r)],
-      [stl ? "Solids" : "Unique bodies", h.shells.length],
-      ["B-rep faces", stl ? null : faces],
+      [h.format === "stl" ? "Solids" : mesh ? "Unique meshes" : "Unique bodies", h.shells.length],
+      ["B-rep faces", mesh ? null : faces],
       ["Triangles", tris],
       ["Failed faces", failedFaces || null],
-      [stl ? "Empty solids" : "Failed bodies", h.failedShells || null],
+      [h.format === "stl" ? "Empty solids" : mesh ? "Empty meshes" : "Failed bodies", h.failedShells || null],
       ["Parse", `${fmt.format(h.parseMs)} ms`],
-      [stl ? "Mesh prep" : "Tessellate", `${fmt.format(h.meshMs)} ms`],
+      [mesh ? "Mesh prep" : "Tessellate", `${fmt.format(h.meshMs)} ms`],
       ["Total load", `${fmt.format(Math.round(active.loadMs))} ms`],
       ["Payload", `${(m.bytes / 1e6).toFixed(2)} MB`],
     ]),
@@ -609,7 +605,7 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
   const path: string[] = [];
   for (let p = one?.parent; p; p = p.parent) path.unshift(p.name);
   const header = active?.model?.header.shells[(meshes[0]?.userData as MeshInfo | undefined)?.shell ?? -1];
-  const stlModel = active?.model?.header.format === "stl";
+  const meshModel = isMesh(active?.model?.header.format);
   const look = common(meshes.map((m) => viewer.appearanceOf(m)));
   const color =
     look.color ??
@@ -637,11 +633,11 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
     ["Unique bodies", shells.size > 1 ? shells.size : null],
     ["Size", dims(box)],
     ...massOf(meshes),
-    ["B-rep faces", stlModel ? null : faces],
+    ["B-rep faces", meshModel ? null : faces],
     ["Triangles", tris],
     ["Failed faces", failed || null],
     ["Transparency", look.opacity !== null && look.opacity < 1 ? `${Math.round((1 - look.opacity) * 100)}%` : null],
-    ["STEP shell", !stlModel && meshes.length === 1 && header ? `#${header.stepId}` : null],
+    ["STEP shell", !meshModel && meshes.length === 1 && header ? `#${header.stepId}` : null],
   ]);
   if (color && meshes.length === 1) {
     const dt = document.createElement("dt");
@@ -838,7 +834,7 @@ $("#btn-fit").addEventListener("click", () => viewer.fit());
 $("#btn-showall").addEventListener("click", showAll);
 $<HTMLSelectElement>("#sel-quality").addEventListener("change", (e) => {
   const quality = (e.target as HTMLSelectElement).value;
-  if (!active || active.quality === quality || isStlTab(active)) return;
+  if (!active || active.quality === quality || isMeshTab(active)) return;
   active.quality = quality;
   reload(active, false);
 });
@@ -854,10 +850,10 @@ function syncToolbar() {
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
   // Quality changes reload the current file, so wait until it has loaded.
-  // STL files are already triangles: quality does not apply.
-  sel.disabled = !!active && (active.status === "loading" || isStlTab(active));
-  sel.parentElement!.title = active && isStlTab(active)
-    ? "Quality applies to STEP files; STL files are already triangles"
+  // The other formats are triangles already: quality does not apply.
+  sel.disabled = !!active && (active.status === "loading" || isMeshTab(active));
+  sel.parentElement!.title = active && isMeshTab(active)
+    ? "Quality applies to STEP files; this one is triangles already"
     : "Tessellation quality (reloads the model)";
 }
 
@@ -1063,7 +1059,7 @@ function showMeshExport() {
     o.disabled = !n;
   }
   meshParts.value = meshParts.options[0].disabled ? "selected" : "visible";
-  $("#mesh-quality-field").hidden = isStlTab(active);
+  $("#mesh-quality-field").hidden = isMeshTab(active);
   meshQuality.value = active.quality;
   syncMeshDialog();
   meshDialog.showModal();
@@ -1247,22 +1243,20 @@ listen<string>("menu", ({ payload }) => {
 
 // ------------------------------------------------------------- drag & drop
 
-const isModel = (p: string) => /\.(step|stp|stl)$/i.test(p);
-
 appWindow.onDragDropEvent(({ payload }) => {
   const drop = $("#drop");
   if (payload.type === "enter" || payload.type === "over") {
     drop.hidden = false;
   } else if (payload.type === "drop") {
     drop.hidden = true;
-    const files = payload.paths.filter(isModel);
+    const files = payload.paths.filter(formatOf);
     if (files.length) openPaths(files);
     if (files.length < payload.paths.length) {
       const skipped = payload.paths.length - files.length;
       toast(
         files.length
-          ? `Skipped ${skipped} file(s) that aren't STEP or STL (.step / .stp / .stl).`
-          : "That doesn't look like a STEP or STL file (.step / .stp / .stl).",
+          ? `Skipped ${skipped} file(s) that aren't STEP, STL, OBJ or 3MF.`
+          : "That doesn't look like a STEP, STL, OBJ or 3MF file.",
         !files.length,
       );
     }

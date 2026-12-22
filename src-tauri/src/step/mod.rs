@@ -82,7 +82,7 @@ pub struct ShellMesh {
 }
 
 pub struct Model {
-    /// "step" or "stl".
+    /// "step", "stl", "obj" or "3mf".
     pub format: &'static str,
     pub file_name: String,
     pub units: Option<String>,

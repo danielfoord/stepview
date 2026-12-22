@@ -76,7 +76,7 @@ pub struct MeshOptions {
     bodies: Vec<usize>,
     /// How many bodies the model on screen has.
     total: usize,
-    /// What the user says an STL file's lengths are in.
+    /// What the user says the lengths of a file without units are in.
     units: Option<String>,
 }
 

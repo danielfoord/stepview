@@ -1,14 +1,19 @@
 # StepView
 
-A desktop viewer for STEP (ISO 10303-21: AP203 / AP214 / AP242) CAD files and STL
-meshes, built with Rust + Tauri 2 and a three.js frontend.
+A desktop viewer for STEP (ISO 10303-21: AP203 / AP214 / AP242) CAD files and STL,
+OBJ and 3MF meshes, built with Rust + Tauri 2 and a three.js frontend.
 
 - Rust parses the STEP file, resolves the assembly tree (placements, instancing,
   product names, colours, units) and tessellates the B-rep in parallel.
-- STL files (binary or ASCII) are welded into shared vertices, with smooth normals
+- STL (binary or ASCII), OBJ and 3MF files are welded into shared vertices, with smooth normals
   inside surfaces and hard normals plus edge lines where faces meet at more than 30°.
   Each `solid` of an ASCII file is a part in the tree. STL has no units, so sizes
-  show as plain numbers, and the quality setting does not apply.
+  show as plain numbers. The quality setting does not apply to meshes.
+- OBJ: a part per object, or per group if the file has at most one object. Colours come from the
+  vertices or from the `.mtl` file next to it. No units either. Textures are not shown.
+- 3MF: units, assemblies, material names, part numbers and colours are read, also from files that
+  keep each object in a model of its own. Textures, beam lattices, slices and the settings that
+  slicers add are not.
 - The mesh is shipped to the webview as one binary buffer (no JSON number arrays)
   and rendered with three.js using shared geometry per unique body.
 
@@ -38,7 +43,7 @@ between them. The pointer snaps to corners and edges.
 
 - One click gives the coordinates, plus the diameter and axis of cylinders, spheres and
   circular edges, cone angles and torus radii. On STEP faces these are the exact values
-  from the file; on STL files, circular edges are fitted to the mesh.
+  from the file; on meshes, circular edges are fitted to the mesh.
 - Two clicks give the distance. Parallel faces, edges and hole axes are measured
   perpendicular to each other, as is a corner to a face or edge; otherwise it is the
   distance between the clicks. Faces and edges at an angle also give the angle.
@@ -57,7 +62,7 @@ selected ones, as a mesh. STEP files are meshed again at the quality you choose.
 - **GLB** (binary glTF): with colours. Repeated parts share one mesh when kept separate.
 
 STL and OBJ don't record units, so models are converted to millimetres, which slicers
-expect (an STL file only once you have set its units); GLB is in metres. A cavity always goes with its solid. Sections don't cut the
+expect (an STL or OBJ file only once you have set its units); GLB is in metres. A cavity always goes with its solid. Sections don't cut the
 exported mesh, and merging parts doesn't join them where they overlap.
 
 **Theme**: System (the default, which follows the operating system), Light or Dark, from
@@ -78,7 +83,7 @@ isolate or focus them together; a matching assembly is selected only if nothing 
 matches. `Esc` clears the search. Each tab keeps its own.
 
 **Volume, surface area and centroid** are listed for the selected part and for all visible
-parts. They are worked out from the mesh: exact for STL and for flat-faced STEP bodies,
+parts. They are worked out from the mesh: exact for mesh files and for flat-faced STEP bodies,
 marked `≈` where STEP curves are approximated (a finer quality gets closer). Cavities
 inside a solid are subtracted. A body with gaps has no volume; the mesh check shows
 where they are.
@@ -89,12 +94,12 @@ centroid that the CAD system measured, to compare with those of the mesh.
 
 **Mesh check**, in the right-hand panel, counts what is wrong with the visible parts: open
 edges (gaps and holes), non-manifold edges (more than two triangles), flipped edges (triangles
-that face opposite ways), STL bodies that are inside out, and triangles dropped when loading
+that face opposite ways), mesh bodies that are inside out, and triangles dropped when loading
 because they have no area. Show edges marks the edges on the model, in the colours of the list.
 
-**STL units**: STL files don't say what their lengths are in. Set it under Units in the Model
+**Units of STL and OBJ files**: they don't say what their lengths are in. Set it under Units in the Model
 panel, and sizes, volumes, measurements and mesh exports follow. The choice is kept for the
-next STL file. Nothing is scaled: it only says what the numbers mean.
+next such file. Nothing is scaled: it only says what the numbers mean.
 
 **View cube** (top right): click a face, edge or corner to look from there, keeping the zoom.
 It turns with the model and shows the X, Y and Z axes.
@@ -160,7 +165,7 @@ previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab t
 
 ```sh
 cd src-tauri
-cargo run --release --example inspect -- model.step|model.stl [draft|normal|fine] [--out payload.stpv]
+cargo run --release --example inspect -- model.step|stl|obj|3mf [draft|normal|fine] [--out payload.stpv]
 STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-face diagnostics
 ```
 
@@ -177,13 +182,16 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/meta.rs`, `src/metadata.ts` | Product data, materials, properties and layers from STEP files; how they are listed |
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
-| `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src-tauri/src/stl.rs` | STL parser (binary / ASCII) |
+| `src-tauri/src/obj.rs`, `src-tauri/src/threemf.rs` | OBJ (with materials) and 3MF parsers |
+| `src-tauri/src/weld.rs` | Mesh welding, normals, crease edges and colours, for all mesh formats |
+| `src/formats.ts` | The formats and their extensions, for the page |
 | `src/theme.ts`, `src-tauri/src/theme.rs` | Theme setting; colours are variables in `src/styles.css` |
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
 | `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body, and the mesh check; totals of placed bodies |
-| `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |
+| `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), dispatch by format, macOS menu |
 | `src/mesh-check.ts` | Adds up what the mesh check found (the check itself is in `mass.rs`) |
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |

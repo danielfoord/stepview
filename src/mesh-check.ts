@@ -42,14 +42,14 @@ export interface CheckReport {
   edges: boolean;
 }
 
-/** `stl`: whether triangles facing inwards matter. In STEP files the solid says which side is out. */
-export function report(checks: Check[], stl: boolean): CheckReport {
+/** `mesh`: whether triangles facing inwards matter. In STEP files the solid says which side is out. */
+export function report(checks: Check[], mesh: boolean): CheckReport {
   const sum = (f: (c: Check) => number) => checks.reduce((s, c) => s + f(c), 0);
   const rows: CheckRow[] = [
     { label: "Open edges", value: sum((c) => c.open), hint: "Edges with a triangle on one side only: the rim of a hole or gap", edges: "open" },
     { label: "Non-manifold edges", value: sum((c) => c.nonManifold), hint: "Edges shared by more than two triangles", edges: "nonManifold" },
     { label: "Flipped edges", value: sum((c) => c.flipped), hint: "Edges between triangles that face opposite ways", edges: "flipped" },
-    { label: "Inside-out bodies", value: stl ? sum((c) => Number(c.insideOut)) : 0, hint: "Closed bodies whose triangles all face inwards" },
+    { label: "Inside-out bodies", value: mesh ? sum((c) => Number(c.insideOut)) : 0, hint: "Closed bodies whose triangles all face inwards" },
     { label: "Dropped triangles", value: sum((c) => c.dropped), hint: "Triangles without an area or with invalid numbers, left out when loading" },
   ];
   const problems = rows.filter((r) => r.value > 0);

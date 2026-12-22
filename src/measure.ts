@@ -1,3 +1,4 @@
+import { isMesh } from "./formats";
 import * as THREE from "three";
 import {
   EdgeIndex,
@@ -167,8 +168,8 @@ export class MeasureTool {
     }
 
     let geom: FaceGeom | null = null;
-    if (scene.model.header.format === "stl") {
-      // No faces in an STL: use the flat triangle itself.
+    if (isMesh(scene.model.header.format)) {
+      // No faces in a mesh: use the flat triangle itself.
       if (hit.face) {
         geom = placeGeom({ kind: "plane", point: new THREE.Vector3(), normal: hit.face.normal }, mesh.matrixWorld);
       }
@@ -301,11 +302,11 @@ export class MeasureTool {
   private changed() {
     this.viewer.requestRender();
     const len = this.format();
-    const stl = this.viewer.current?.model?.header.format === "stl";
+    const mesh = isMesh(this.viewer.current?.model?.header.format);
     const picks = this.current().map((k) => k.pick);
     const sections: Section[] = picks.map((k, i) => {
       const d = describe(k, len);
-      const title = k.on !== "face" ? d.title : k.cut ? "Cut surface" : stl ? "Triangle" : d.title;
+      const title = k.on !== "face" ? d.title : k.cut ? "Cut surface" : mesh ? "Triangle" : d.title;
       return { title: picks.length > 1 ? `${i + 1}. ${title}` : title, rows: d.rows };
     });
     if (picks.length === 2) {

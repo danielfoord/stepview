@@ -133,7 +133,7 @@ fn parts<'a>(model: &'a Model, selection: &Selection) -> Result<(Vec<Part<'a>>, 
     let meshes: HashMap<u64, &ShellMesh> = model.shells.iter().filter_map(|(id, m)| Some((*id, m.as_ref()?))).collect();
     let cavities: HashSet<u64> = model.cavities.iter().flat_map(|(_, voids)| voids).copied().collect();
     let voids: HashMap<u64, &Vec<u64>> = model.cavities.iter().map(|(outer, voids)| (*outer, voids)).collect();
-    // An STL file's triangles are kept as they are.
+    // The triangles of a mesh file are kept as they are.
     let orient = model.format == "step";
 
     let mut closed: HashMap<u64, Rc<Vec<f32>>> = HashMap::new();
