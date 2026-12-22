@@ -1,4 +1,4 @@
-//! Saving an image of the view, or a mesh of the model. The user picks the file
+//! Saving an image of the view, a page with it, or a mesh of the model. The user picks the file
 //! in a dialog opened here, so the page never decides where anything is written.
 
 use crate::mesh::{self, Format, Selection, Written};
@@ -10,47 +10,62 @@ use tauri::Emitter;
 use tauri_plugin_dialog::DialogExt;
 
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+pub const PDF_MAGIC: &[u8] = b"%PDF-";
 
 /// Asks where to save a PNG and writes it. The body is
 /// `u32 name length (little endian) | suggested file name | PNG`.
 /// Returns the path, or `None` if the user cancelled.
 #[tauri::command]
 pub async fn export_image(window: tauri::WebviewWindow, request: Request<'_>) -> Result<Option<String>, String> {
+    save(window, request, PNG_MAGIC, "Export Image", "PNG image", "png").await
+}
+
+/// As [`export_image`], for a PDF.
+#[tauri::command]
+pub async fn export_pdf(window: tauri::WebviewWindow, request: Request<'_>) -> Result<Option<String>, String> {
+    save(window, request, PDF_MAGIC, "Save PDF", "PDF document", "pdf").await
+}
+
+/// The suggested name and the file that the page sent.
+pub fn received(request: &Request<'_>, magic: &[u8]) -> Result<(String, Vec<u8>), String> {
     let InvokeBody::Raw(body) = request.body() else {
-        return Err("Expected the image as bytes.".into());
+        return Err("Expected the file as bytes.".into());
     };
-    let (name, png) = split_body(body)?;
-    let (name, png) = (name.to_string(), png.to_vec());
+    split_body(body, magic).map(|(name, file)| (name.to_string(), file.to_vec()))
+}
+
+async fn save(window: tauri::WebviewWindow, request: Request<'_>, magic: &[u8], title: &'static str, kind: &'static str, extension: &'static str) -> Result<Option<String>, String> {
+    let (name, file) = received(&request, magic)?;
     tauri::async_runtime::spawn_blocking(move || {
         let picked = window
             .dialog()
             .file()
             .set_parent(&window)
-            .set_title("Export Image")
+            .set_title(title)
             .set_file_name(name)
-            .add_filter("PNG image", &["png"])
+            .add_filter(kind, &[extension])
             .blocking_save_file();
         let Some(path) = picked else { return Ok(None) };
         let path = path.into_path().map_err(|e| format!("Could not save there: {e}"))?;
-        write_png(&path, &png).map(|p| Some(p.to_string_lossy().into_owned()))
+        write(&path, &file, extension).map(|p| Some(p.to_string_lossy().into_owned()))
     })
     .await
     .map_err(|e| format!("Export crashed: {e}"))?
 }
 
-fn split_body(body: &[u8]) -> Result<(&str, &[u8]), String> {
-    let bad = || "Malformed image data.".to_string();
+fn split_body<'a>(body: &'a [u8], magic: &[u8]) -> Result<(&'a str, &'a [u8]), String> {
+    let bad = || "Malformed data.".to_string();
     let len = u32::from_le_bytes(body.get(..4).ok_or_else(bad)?.try_into().unwrap()) as usize;
     let rest = &body[4..];
     let name = std::str::from_utf8(rest.get(..len).ok_or_else(bad)?).map_err(|_| bad())?;
-    let png = &rest[len..];
-    png.starts_with(PNG_MAGIC).then_some((name, png)).ok_or_else(bad)
+    let file = &rest[len..];
+    file.starts_with(magic).then_some((name, file)).ok_or_else(bad)
 }
 
-/// Writes the image, adding `.png` to a name typed without an extension.
-fn write_png(path: &Path, png: &[u8]) -> Result<PathBuf, String> {
-    let path = with_extension(path, "png");
-    std::fs::write(&path, png).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+/// Writes the file, adding the extension to a name typed without one.
+fn write(path: &Path, file: &[u8], extension: &str) -> Result<PathBuf, String> {
+    let path = with_extension(path, extension);
+    std::fs::write(&path, file).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     Ok(path)
 }
 
@@ -144,23 +159,25 @@ mod tests {
 
     #[test]
     fn splits_name_and_image() {
-        assert_eq!(split_body(&body("Träger 2.png", &png())), Ok(("Träger 2.png", &png()[..])));
+        assert_eq!(split_body(&body("Träger 2.png", &png()), PNG_MAGIC), Ok(("Träger 2.png", &png()[..])));
+        assert_eq!(split_body(&body("a.pdf", b"%PDF-1.4"), PDF_MAGIC), Ok(("a.pdf", &b"%PDF-1.4"[..])));
     }
 
     #[test]
-    fn rejects_anything_but_a_png() {
-        assert!(split_body(&body("a.png", b"#!/bin/sh")).is_err());
-        assert!(split_body(&[1, 0]).is_err());
-        assert!(split_body(&[255, 255, 255, 255, 0]).is_err());
+    fn rejects_anything_but_the_kind_of_file_it_is_for() {
+        assert!(split_body(&body("a.pdf", &png()), PDF_MAGIC).is_err());
+        assert!(split_body(&body("a.png", b"#!/bin/sh"), PNG_MAGIC).is_err());
+        assert!(split_body(&[1, 0], PNG_MAGIC).is_err());
+        assert!(split_body(&[255, 255, 255, 255, 0], PNG_MAGIC).is_err());
     }
 
     #[test]
     fn writes_the_image_and_adds_a_missing_extension() {
         let d = dir("export");
-        let p = write_png(&d.join("view"), &png()).unwrap();
+        let p = write(&d.join("view"), &png(), "png").unwrap();
         assert_eq!(p, d.join("view.png"));
         assert_eq!(std::fs::read(&p).unwrap(), png());
-        assert_eq!(write_png(&d.join("other.PNG"), &png()).unwrap(), d.join("other.PNG"));
+        assert_eq!(write(&d.join("other.PNG"), &png(), "png").unwrap(), d.join("other.PNG"));
         std::fs::remove_dir_all(d).unwrap();
     }
 
@@ -168,7 +185,7 @@ mod tests {
     fn added_extension_never_overwrites_another_file() {
         let d = dir("export-keep");
         std::fs::write(d.join("view.png"), "mine").unwrap();
-        assert_eq!(write_png(&d.join("view"), &png()).unwrap(), d.join("view"));
+        assert_eq!(write(&d.join("view"), &png(), "png").unwrap(), d.join("view"));
         assert_eq!(std::fs::read(d.join("view.png")).unwrap(), b"mine");
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -210,6 +227,6 @@ mod tests {
 
     #[test]
     fn reports_a_folder_that_cannot_be_written() {
-        assert!(write_png(Path::new("/nonexistent-stepview/x.png"), &png()).unwrap_err().contains("Could not write"));
+        assert!(write(Path::new("/nonexistent-stepview/x.png"), &png(), "png").unwrap_err().contains("Could not write"));
     }
 }

@@ -45,6 +45,11 @@ export function installDevMock() {
           (window as { __exported?: Uint8Array }).__exported = args as unknown as Uint8Array;
           return "(browser preview).png";
         }
+        case "export_pdf":
+        case "print_pdf": {
+          (window as { __pdf?: unknown }).__pdf = { cmd, body: args };
+          return cmd === "export_pdf" ? "(browser preview).pdf" : null;
+        }
         case "export_mesh": {
           const { options } = args as { options: MeshOptions };
           (window as { __exportedMesh?: unknown }).__exportedMesh = args;

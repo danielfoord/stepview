@@ -1076,6 +1076,55 @@ export class Viewer {
     return out;
   }
 
+  /**
+   * Calls `f`, which must not wait, with the view as it is on paper: in other
+   * colours and, if `height` is given (orthographic only), with that many units
+   * of the model from top to bottom.
+   */
+  onPaper<T>(colors: ViewColors, height: number | null, f: () => T): T {
+    const [before, zoom] = [this.colors, this.ortho.zoom];
+    this.controls.update();
+    try {
+      this.setColors(colors);
+      if (height) this.setOrthoHeight(height);
+      return f();
+    } finally {
+      this.ortho.zoom = zoom;
+      this.ortho.updateProjectionMatrix();
+      this.setColors(before);
+      this.capsChanged = true;
+      this.aim();
+      this.draw();
+    }
+  }
+
+  private setOrthoHeight(height: number) {
+    this.ortho.zoom = (this.ortho.userData.height ?? 2) / height;
+    this.ortho.updateProjectionMatrix();
+  }
+
+  /** Units of the model from top to bottom of the viewport; null in perspective. */
+  get orthoHeight(): number | null {
+    return this.isOrtho ? (this.ortho.userData.height ?? 2) / this.ortho.zoom : null;
+  }
+
+  /** How far the shown model reaches from the middle of an orthographic view, in units. */
+  reach(): { x: number; y: number } {
+    const inverse = this.camera.matrixWorld.clone().invert();
+    const out = { x: 0, y: 0 };
+    for (const mesh of this.meshes) {
+      const box = mesh.visible && mesh.geometry.boundingBox;
+      if (!box) continue;
+      const toView = inverse.clone().multiply(mesh.matrixWorld);
+      for (let i = 0; i < 8; i++) {
+        const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(toView);
+        out.x = Math.max(out.x, Math.abs(p.x));
+        out.y = Math.max(out.y, Math.abs(p.y));
+      }
+    }
+    return out;
+  }
+
   /** The viewport's size in CSS pixels. */
   get size() {
     return this.renderer.getSize(new THREE.Vector2());

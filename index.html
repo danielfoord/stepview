@@ -197,6 +197,46 @@
       </form>
     </dialog>
 
+    <dialog id="print" class="dialog wide" aria-labelledby="print-title">
+      <form id="print-form" method="dialog">
+        <div class="print-options">
+          <h2 id="print-title">Print or save as PDF</h2>
+          <label class="field"><span>Title</span><input id="print-name" type="text" maxlength="120" /></label>
+          <label class="field"><span>Paper</span>
+            <select id="print-paper">
+              <option>A4</option>
+              <option>A3</option>
+              <option>Letter</option>
+              <option>Tabloid</option>
+            </select>
+          </label>
+          <label class="field"><span>Layout</span>
+            <select id="print-layout">
+              <option value="landscape">Landscape</option>
+              <option value="portrait">Portrait</option>
+            </select>
+          </label>
+          <label class="field"><span>Scale</span><select id="print-scale"></select></label>
+          <label class="check"><input id="print-parts" type="checkbox" /> <span>Parts list</span></label>
+          <label class="check"><input id="print-grid" type="checkbox" /> Show the grid</label>
+          <p id="print-note" class="muted note"></p>
+        </div>
+        <div class="print-preview">
+          <canvas id="print-page" role="img" aria-label="Preview of the page"></canvas>
+          <div id="print-pages">
+            <button id="print-back" type="button" class="small" aria-label="Previous page">‹</button>
+            <span id="print-number" aria-live="polite"></span>
+            <button id="print-next" type="button" class="small" aria-label="Next page">›</button>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button id="print-cancel" type="button">Cancel</button>
+          <button id="print-save" type="button">Save PDF…</button>
+          <button id="print-ok" class="primary">Print…</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="toast" class="toast" hidden></div>
     <script type="module" src="/src/boot.ts"></script>
   </body>

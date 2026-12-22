@@ -4,11 +4,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import * as THREE from "three";
 import { type Appearance, common, isOriginal } from "./appearance";
-import { composeImage, imageName, saveImage } from "./export-image";
+import { composeCanvas, composeImage, imageName, saveImage } from "./export-image";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
 import { report } from "./mesh-check";
 import { dialogFilters, formatOf, isMesh, lacksUnits } from "./formats";
+import { type Box, PAPERS, type Page, type Paper, type PartRow, type Sheet, contain, countParts, cover, layOut, mmPerUnit, paperSize, scaleText, usualPaper, viewArea } from "./page";
+import { drawPage, measure, pdfName, printPdf, savePdf, toPdf } from "./print";
 import { sections } from "./metadata";
 import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
@@ -42,6 +44,8 @@ const appWindow = getCurrentWindow();
 
 /** In the macOS app, ⌘O and ⌘W are menu items (see lib.rs) rather than page shortcuts. */
 const nativeMenu = !("__STEPVIEW_MOCK__" in window) && navigator.userAgent.includes("Mac");
+/** Only macOS has a print dialog for a PDF; elsewhere the saved file can be printed. */
+const canPrint = navigator.userAgent.includes("Mac");
 
 // --------------------------------------------------------------------- tabs
 
@@ -1034,7 +1038,7 @@ const meshQuality = $<HTMLSelectElement>("#mesh-quality");
 const meshSeparate = $<HTMLInputElement>("#mesh-separate");
 /** One export at a time. */
 let exportingMesh = false;
-const dialogOpen = () => exportDialog.open || meshDialog.open;
+const dialogOpen = () => exportDialog.open || meshDialog.open || printDialog.open;
 
 function syncMeshButton() {
   $<HTMLButtonElement>("#btn-export-mesh").disabled = !active?.scene || exportingMesh;
@@ -1105,6 +1109,171 @@ $("#export-mesh-cancel").addEventListener("click", () => meshDialog.close());
 $("#export-mesh-form").addEventListener("submit", exportMesh);
 $("#export-mesh-form").addEventListener("change", syncMeshDialog);
 
+// ------------------------------------------------------------------- print
+
+const printDialog = $<HTMLDialogElement>("#print");
+const printPaper = $<HTMLSelectElement>("#print-paper");
+const printLayout = $<HTMLSelectElement>("#print-layout");
+const printScale = $<HTMLSelectElement>("#print-scale");
+const printParts = $<HTMLInputElement>("#print-parts");
+const printGrid = $<HTMLInputElement>("#print-grid");
+const printName = $<HTMLInputElement>("#print-name");
+const PRINT_PAPER = "print-paper";
+/** Length on paper per length; more than fit are of no use. */
+const PRINT_SCALES = [10, 5, 2, 1, 1 / 2, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100];
+/** For the view on paper; screens show about 100. */
+const PRINT_DPI = 240;
+const PREVIEW_DPI = 60;
+let printPage = 0;
+/** Only the latest preview counts. */
+let previews = 0;
+
+function showPrint() {
+  if (!active?.scene || dialogOpen()) return;
+  const saved = localStorage.getItem(PRINT_PAPER);
+  printPaper.value = saved && saved in PAPERS ? saved : usualPaper(navigator.language);
+  const size = viewer.size;
+  printLayout.value = size.x >= size.y ? "landscape" : "portrait";
+  printName.value = active.name.replace(/\.[^.]+$/, "");
+  const units = mmPerUnit(active.model?.header.units ?? null);
+  printScale.replaceChildren(new Option("Fit to page", "fit"));
+  if (viewer.orthoHeight && units) for (const s of PRINT_SCALES) printScale.add(new Option(scaleText(s), String(s)));
+  printScale.disabled = printScale.options.length === 1;
+  const rows = shownParts();
+  printParts.nextElementSibling!.textContent = `Parts list (${fmt.format(rows.length)} ${rows.length === 1 ? "row" : "rows"})`;
+  printPage = 0;
+  $("#print-ok").hidden = !canPrint;
+  $("#print-save").classList.toggle("primary", !canPrint);
+  printDialog.showModal();
+  previewPrint();
+}
+
+/** The visible parts. The bodies of one product are one part. */
+function shownParts(): PartRow[] {
+  const header = active?.model?.header;
+  const out: Omit<PartRow, "count">[] = [];
+  const add = (n: SceneNode) => {
+    const meshes = collectMeshes(n);
+    if (!meshes.some((m) => m.visible)) return;
+    const product = n.product === undefined ? null : header?.products?.[n.product];
+    const info = (meshes[0].userData as MeshInfo).info;
+    const properties = [...(product?.properties ?? []), ...((info !== undefined && header?.bodyInfos?.[info]?.properties) || [])];
+    const value = (name: string) => properties.find((p) => p.name === name)?.value ?? "";
+    out.push({ name: labelOf(n), number: product?.id && product.id !== n.name ? product.id : value("Part number"), material: value("Material") });
+  };
+  const walk = (n: SceneNode) => {
+    const bodies = n.product !== undefined && n.children.every((c) => c.product === undefined && !c.children.length);
+    if (!n.children.length || bodies) add(n);
+    else n.children.forEach(walk);
+  };
+  const r = root();
+  if (r) walk(r);
+  return countParts(out);
+}
+
+interface Printed {
+  pages: Page[];
+  size: [number, number];
+  view: HTMLCanvasElement;
+  title: string;
+  /** The model goes past the edge of the paper at this scale. */
+  cut: boolean;
+}
+
+/** The pages as the dialog says, with the view at this resolution. */
+async function makePages(dpi: number): Promise<Printed | null> {
+  const header = active?.model?.header;
+  if (!active || !header) return null;
+  const sheet: Sheet = { paper: printPaper.value as Paper, landscape: printLayout.value === "landscape" };
+  const area = viewArea(sheet);
+  const { x: w, y: h } = viewer.size;
+  const unit = mmPerUnit(header.units);
+  const fit = printScale.value === "fit";
+  const at: Box = (fit ? contain : cover)(area, w / h);
+  const shown = viewer.orthoHeight;
+  // Units of the model from top to bottom of the view on paper.
+  const units = !shown ? null : fit || !unit ? shown : at.h / (unit * Number(printScale.value));
+  const reach = viewer.reach();
+  const perUnit = units ? at.h / units : 0;
+  const cut = !fit && (reach.x * perUnit > area.w / 2 + 0.1 || reach.y * perUnit > area.h / 2 + 0.1);
+
+  // The light theme, for a moment that is never painted.
+  const html = document.documentElement;
+  const theme = html.dataset.theme;
+  let composed: Promise<HTMLCanvasElement>;
+  html.dataset.theme = "light";
+  try {
+    composed = viewer.onPaper(viewColors(), fit ? null : units, () => {
+      const model = viewer.snapshot(Math.max(0.2, (at.w / 25.4) * dpi) / w, printGrid.checked);
+      return composeCanvas(model, measureTool.overlay, ["#fff", "#fff", "#fff"]);
+    });
+  } finally {
+    if (theme) html.dataset.theme = theme;
+    else delete html.dataset.theme;
+  }
+  const title = printName.value.trim() || active.name;
+  const pages = layOut(sheet, {
+    title,
+    file: active.name,
+    date: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date()),
+    units: header.units ?? "not set",
+    scale: units && unit ? scaleText(perUnit / unit) : "Not to scale",
+    projection: shown ? "Orthographic" : "Perspective",
+    parts: printParts.checked ? shownParts() : [],
+  }, at, measure);
+  return { pages, size: paperSize(sheet), view: await composed, title, cut };
+}
+
+async function previewPrint() {
+  const id = ++previews;
+  const made = await makePages(PREVIEW_DPI * devicePixelRatio).catch((e) => void toast(`Could not draw the page: ${e}`, true));
+  if (!made || id !== previews) return;
+  const { pages, size, view, cut } = made;
+  printPage = Math.min(printPage, pages.length - 1);
+  drawPage(pages[printPage], $<HTMLCanvasElement>("#print-page"), size, (PREVIEW_DPI / 25.4) * devicePixelRatio * 1.2, view);
+  $("#print-pages").hidden = pages.length === 1;
+  $("#print-number").textContent = `Page ${printPage + 1} of ${pages.length}`;
+  $<HTMLButtonElement>("#print-back").disabled = !printPage;
+  $<HTMLButtonElement>("#print-next").disabled = printPage === pages.length - 1;
+  $("#print-note").textContent = cut
+    ? "At this scale the model goes past the edge of the paper."
+    : !viewer.orthoHeight
+      ? "For a drawing to scale, turn on Ortho first."
+      : !mmPerUnit(active?.model?.header.units ?? null)
+        ? "For a drawing to scale, set the units of the file first."
+        : printScale.value !== "fit"
+          ? "Print at 100% to keep the scale."
+          : "";
+}
+
+async function finishPrint(print: boolean) {
+  const name = active && pdfName(active.name);
+  if (!name) return;
+  try {
+    const made = makePages(PRINT_DPI); // takes the view before the tab can change
+    printDialog.close();
+    const { pages, size, view, title } = (await made)!;
+    const pdf = await toPdf(pages, size, view, title);
+    if (print) await printPdf(pdf, name);
+    else {
+      const path = await savePdf(pdf, name);
+      if (path) toast(`Saved ${path}`);
+    }
+  } catch (e) {
+    toast(`Could not ${print ? "print" : "save the PDF"}: ${e instanceof Error ? e.message : e}`, true);
+  }
+}
+$("#print-form").addEventListener("input", previewPrint);
+printPaper.addEventListener("change", () => localStorage.setItem(PRINT_PAPER, printPaper.value));
+$("#print-back").addEventListener("click", () => (printPage--, previewPrint()));
+$("#print-next").addEventListener("click", () => (printPage++, previewPrint()));
+$("#print-cancel").addEventListener("click", () => printDialog.close());
+$("#print-save").addEventListener("click", () => finishPrint(false));
+$("#print-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  finishPrint(canPrint);
+});
+
 // ---------------------------------------------------------------- keyboard
 
 window.addEventListener("keydown", (e) => {
@@ -1135,6 +1304,11 @@ window.addEventListener("keydown", (e) => {
     const n = Number(e.code.slice(5));
     const tab = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1];
     if (tab) activate(tab);
+    return;
+  }
+  if (!nativeMenu && mod && !e.shiftKey && key === "p") {
+    e.preventDefault();
+    showPrint();
     return;
   }
   if (!nativeMenu && mod && !e.shiftKey && key === "o") {
@@ -1236,6 +1410,7 @@ listen<string>("menu", ({ payload }) => {
   if (payload === "open") chooseFiles();
   else if (payload === "export-image") showExport();
   else if (payload === "export-mesh") showMeshExport();
+  else if (payload === "print") showPrint();
   else if (payload === "find") focusSearch();
   else if (payload === "reload" && active) reload(active, false);
   else if (payload === "close-tab" && active) closeTab(active);

@@ -53,6 +53,12 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Print or Save as PDF** (`⌘P`) puts the view on a page with a title block: title, file, scale,
+projection, units, date and sheet number. Orthographic views of files with units can be printed
+to scale, from 10:1 to 1:100; print at 100% to keep it. The parts list, on pages of its own,
+counts the visible parts, with their part numbers and materials. Pages are always white, also in
+the dark theme. Printing directly is for macOS; elsewhere, save the PDF and print that.
+
 **Export Mesh** (`⇧⌘E`, or the button next to the camera) saves all visible parts, or the
 selected ones, as a mesh. STEP files are meshed again at the quality you choose.
 
@@ -196,6 +202,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialogs and writing |
+| `src/page.ts`, `src/pdf.ts`, `src/print.ts`, `src-tauri/src/print.rs` | Printing: page layout, PDF writer, drawing and preview, the system's print dialog |
 | `src/export-mesh.ts`, `src-tauri/src/mesh.rs` | Mesh export: options; STL, OBJ and GLB writers |
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |

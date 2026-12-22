@@ -12,7 +12,7 @@ export function imageName(model: string): string {
   return `${model.replace(/\.[^.]+$/, "") || "view"}.png`;
 }
 
-/** The body `export_image` (src-tauri/src/export.rs) expects. */
+/** The body `export_image` and the PDF commands (src-tauri/src) expect. */
 export function packImage(name: string, png: Uint8Array): Uint8Array {
   const n = new TextEncoder().encode(name);
   const body = new Uint8Array(4 + n.length + png.length);
@@ -22,11 +22,20 @@ export function packImage(name: string, png: Uint8Array): Uint8Array {
   return body;
 }
 
+/** As `composeCanvas`, as a PNG. */
+export async function composeImage(...args: Parameters<typeof composeCanvas>) {
+  const out = await composeCanvas(...args);
+  return new Promise<Blob>((resolve, reject) =>
+    out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode the image."))), "image/png"),
+  );
+}
+
 /**
  * Puts the viewport's background (its three colours, or null for transparent)
- * behind the rendered model and the measurement (if any) over it.
+ * behind the rendered model and the measurement (if any) over it. Reads the
+ * measurement before it first waits, so the page can change right after the call.
  */
-export async function composeImage(model: HTMLCanvasElement, overlay: SVGSVGElement | null, background: readonly [string, string, string] | null) {
+export async function composeCanvas(model: HTMLCanvasElement, overlay: SVGSVGElement | null, background: readonly [string, string, string] | null) {
   const { width: w, height: h } = model;
   const out = document.createElement("canvas");
   out.width = w;
@@ -49,9 +58,7 @@ export async function composeImage(model: HTMLCanvasElement, overlay: SVGSVGElem
   }
   ctx.drawImage(model, 0, 0);
   if (overlay?.childElementCount) ctx.drawImage(await svgImage(overlay, w, h), 0, 0, w, h);
-  return new Promise<Blob>((resolve, reject) =>
-    out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode the image."))), "image/png"),
-  );
+  return out;
 }
 
 const STYLES = [
