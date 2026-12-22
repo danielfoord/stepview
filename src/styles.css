@@ -623,6 +623,10 @@ main {
   user-select: text;
   -webkit-user-select: text;
 }
+.sel-section {
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
 .sel-actions {
   display: flex;
   gap: 6px;

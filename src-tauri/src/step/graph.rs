@@ -33,6 +33,8 @@ pub struct Node {
     pub name: String,
     pub children: Vec<Node>,
     pub bodies: Vec<BodyInstance>,
+    /// Its `product_definition`, if it is a product.
+    pub product: Option<u64>,
 }
 
 impl Node {
@@ -53,7 +55,7 @@ pub fn params(r: &Record) -> &[Parameter] {
     }
 }
 
-fn p_ref(p: &Parameter) -> Option<u64> {
+pub(super) fn p_ref(p: &Parameter) -> Option<u64> {
     match p {
         Parameter::Ref(Name::Entity(i)) => Some(*i),
         Parameter::Typed { parameter, .. } => p_ref(parameter),
@@ -61,25 +63,25 @@ fn p_ref(p: &Parameter) -> Option<u64> {
     }
 }
 
-fn p_list(p: &Parameter) -> &[Parameter] {
+pub(super) fn p_list(p: &Parameter) -> &[Parameter] {
     match p {
         Parameter::List(v) => v,
         _ => &[],
     }
 }
 
-fn p_refs(p: &Parameter) -> impl Iterator<Item = u64> + '_ {
+pub(super) fn p_refs(p: &Parameter) -> impl Iterator<Item = u64> + '_ {
     p_list(p).iter().filter_map(p_ref)
 }
 
-fn p_str(p: &Parameter) -> Option<&str> {
+pub(super) fn p_str(p: &Parameter) -> Option<&str> {
     match p {
         Parameter::String(s) => Some(s),
         _ => None,
     }
 }
 
-fn p_f64(p: &Parameter) -> Option<f64> {
+pub(super) fn p_f64(p: &Parameter) -> Option<f64> {
     match p {
         Parameter::Real(x) => Some(*x),
         Parameter::Integer(i) => Some(*i as f64),
@@ -88,7 +90,7 @@ fn p_f64(p: &Parameter) -> Option<f64> {
     }
 }
 
-fn p_enum(p: &Parameter) -> Option<&str> {
+pub(super) fn p_enum(p: &Parameter) -> Option<&str> {
     match p {
         Parameter::Enumeration(s) => Some(s),
         _ => None,
@@ -165,12 +167,12 @@ pub fn decode_step_string(s: &str) -> String {
     out.trim().to_string()
 }
 
-fn clean_name(s: Option<&str>) -> Option<String> {
+pub(super) fn clean_name(s: Option<&str>) -> Option<String> {
     let s = decode_step_string(s?);
     let lower = s.to_ascii_lowercase();
     // Some exporters name things after their entity id ("#295"): not useful.
     let entity_ref = s.len() > 1 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_digit());
-    if s.is_empty() || lower == "none" || lower == "unknown" || lower == "$" || entity_ref {
+    if s.is_empty() || lower == "none" || lower == "unknown" || lower == "not specified" || lower == "$" || entity_ref {
         None
     } else {
         Some(s)
@@ -195,21 +197,21 @@ impl<'a> Graph<'a> {
         Graph { ents }
     }
 
-    fn records(&self, id: u64) -> &[&'a Record] {
+    pub(super) fn records(&self, id: u64) -> &[&'a Record] {
         self.ents.get(&id).map(Vec::as_slice).unwrap_or(&[])
     }
 
     /// Parameters of the record called `name` inside entity `id`.
-    fn get(&self, id: u64, name: &str) -> Option<&'a [Parameter]> {
+    pub(super) fn get(&self, id: u64, name: &str) -> Option<&'a [Parameter]> {
         self.records(id).iter().find(|r| r.name == name).map(|r| params(r))
     }
 
-    fn has(&self, id: u64, name: &str) -> bool {
+    pub(super) fn has(&self, id: u64, name: &str) -> bool {
         self.records(id).iter().any(|r| r.name == name)
     }
 
     /// Sorted ids, so every derived structure is deterministic.
-    fn ids(&self) -> Vec<u64> {
+    pub(super) fn ids(&self) -> Vec<u64> {
         let mut v: Vec<u64> = self.ents.keys().copied().collect();
         v.sort_unstable();
         v
@@ -276,7 +278,7 @@ impl<'a> Graph<'a> {
     }
 
     /// `(name, items, context)` of anything that behaves like a representation.
-    fn representation_items(&self, id: u64) -> Option<(&'a [Parameter], Option<&'a str>)> {
+    pub(super) fn representation_items(&self, id: u64) -> Option<(&'a [Parameter], Option<&'a str>)> {
         self.records(id).iter().find_map(|r| {
             let named = r.name == "REPRESENTATION" || r.name.ends_with("_REPRESENTATION");
             let p = params(r);
@@ -378,8 +380,8 @@ impl<'a> Graph<'a> {
 
     // ------------------------------------------------------------- products
 
-    /// product_definition -> product name.
-    fn product_definition_name(&self, pd: u64) -> Option<String> {
+    /// Parameters of the `product_definition_formation` (the version) of a product_definition.
+    pub(super) fn product_formation(&self, pd: u64) -> Option<&[Parameter]> {
         let pd_params = self.get(pd, "PRODUCT_DEFINITION").or_else(|| {
             self.records(pd)
                 .iter()
@@ -387,11 +389,13 @@ impl<'a> Graph<'a> {
                 .map(|r| params(r))
         })?;
         let formation = pd_params.get(2).and_then(p_ref)?;
-        let product = self
-            .records(formation)
-            .iter()
-            .find(|r| r.name.starts_with("PRODUCT_DEFINITION_FORMATION"))
-            .and_then(|r| params(r).get(2).and_then(p_ref))?;
+        let version = self.records(formation).iter().find(|r| r.name.starts_with("PRODUCT_DEFINITION_FORMATION"))?;
+        Some(params(version))
+    }
+
+    /// product_definition -> product name.
+    fn product_definition_name(&self, pd: u64) -> Option<String> {
+        let product = self.product_formation(pd)?.get(2).and_then(p_ref)?;
         let pp = self.get(product, "PRODUCT")?;
         clean_name(pp.get(1).and_then(p_str)).or_else(|| clean_name(pp.first().and_then(p_str)))
     }
@@ -424,6 +428,7 @@ impl<'a> Graph<'a> {
 
         // 2. Product names and product_definition -> representations.
         let mut rep_product: HashMap<u64, String> = HashMap::new();
+        let mut rep_definition: HashMap<u64, u64> = HashMap::new();
         let mut pd_reps: HashMap<u64, Vec<u64>> = HashMap::new();
         // Reps that are the shape of a product (as opposed to e.g. a
         // validation-property or shape-aspect representation).
@@ -440,6 +445,7 @@ impl<'a> Graph<'a> {
                     if let Some(name) = self.product_definition_name(pd) {
                         rep_product.insert(rep, name);
                     }
+                    rep_definition.entry(rep).or_insert(pd);
                     pd_reps.entry(pd).or_default().push(rep);
                     product_reps.push(rep);
                 }
@@ -495,11 +501,15 @@ impl<'a> Graph<'a> {
         // 4. Class level graph.
         let mut class_items: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
         let mut class_name: HashMap<u64, String> = HashMap::new();
+        let mut class_product: HashMap<u64, u64> = HashMap::new();
         for (&rep, items) in &rep_items {
             let c = uf.find(rep);
             class_items.entry(c).or_default().extend(items.iter().filter_map(p_ref));
             if let Some(n) = rep_product.get(&rep) {
                 class_name.entry(c).or_insert_with(|| n.clone());
+            }
+            if let Some(&pd) = rep_definition.get(&rep) {
+                class_product.entry(c).or_insert(pd);
             }
         }
         for (&rep, label) in &rep_label {
@@ -562,6 +572,7 @@ impl<'a> Graph<'a> {
             children: &children,
             bodies: &class_bodies,
             names: &class_name,
+            products: &class_product,
         };
         // Roots are top-level products. Parentless reps that belong to no
         // product (validation properties, shape aspects…) would only duplicate
@@ -605,6 +616,7 @@ impl<'a> Graph<'a> {
                         xform: Xform::IDENTITY,
                     })
                     .collect(),
+                product: None,
             });
         }
 
@@ -614,6 +626,7 @@ impl<'a> Graph<'a> {
                 name: file_name.to_string(),
                 children: roots,
                 bodies: Vec::new(),
+                product: None,
             },
         }
     }
@@ -759,6 +772,7 @@ struct Walker<'g> {
     children: &'g BTreeMap<u64, Vec<(u64, Xform)>>,
     bodies: &'g HashMap<u64, Vec<(u64, Option<String>, Vec<u64>)>>,
     names: &'g HashMap<u64, String>,
+    products: &'g HashMap<u64, u64>,
 }
 
 impl Walker<'_> {
@@ -799,9 +813,10 @@ impl Walker<'_> {
         if bodies.is_empty() && children.len() == 1 && children[0].name == "Part" {
             let mut only = children.into_iter().next().unwrap();
             only.name = name;
+            only.product = self.products.get(&class).copied().or(only.product);
             return Some(only);
         }
-        Some(Node { name, children, bodies })
+        Some(Node { name, children, bodies, product: self.products.get(&class).copied() })
     }
 }
 

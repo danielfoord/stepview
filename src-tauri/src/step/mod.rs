@@ -1,12 +1,14 @@
 //! STEP loading pipeline: parse -> structure -> tessellate -> pack for the GPU.
 
 pub mod graph;
+pub mod meta;
 mod pack;
 pub mod surface;
 pub mod xform;
 
 use crate::mass::{self, Check, Mass};
 use graph::{Graph, Node, Rgb};
+use meta::Meta;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -91,6 +93,7 @@ pub struct Model {
     pub shells: Vec<(u64, Option<ShellMesh>)>,
     /// Outer shell and cavity shells of every solid with cavities.
     pub cavities: Vec<(u64, Vec<u64>)>,
+    pub meta: Meta,
     pub parse_ms: u128,
     pub mesh_ms: u128,
 }
@@ -139,6 +142,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
     let colours = graph.colours();
     let cavities = graph.cavities();
     let units = graph.length_unit();
+    let meta = Meta::read(&graph, &tree);
     let (schema, originating_system) = header_info(&exchange.header);
     let parse_ms = t0.elapsed().as_millis();
 
@@ -212,6 +216,7 @@ pub fn load(path: &Path, quality: Quality, progress: &(dyn Fn(Progress) + Sync))
         tree,
         shells,
         cavities,
+        meta,
         parse_ms,
         mesh_ms: t1.elapsed().as_millis(),
     })

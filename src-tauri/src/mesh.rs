@@ -723,7 +723,7 @@ mod tests {
             n.children.iter_mut().for_each(shift);
         }
         shift(&mut copy);
-        m.tree = Node { name: "two".into(), children: vec![m.tree, copy], bodies: Vec::new() };
+        m.tree = Node { name: "two".into(), children: vec![m.tree, copy], bodies: Vec::new(), product: None };
 
         let file = d.0.join("two.glb");
         let w = write_file(&file, &m, &Selection::all(&m), Format::Glb, true).unwrap();

@@ -8,6 +8,7 @@ import { composeImage, imageName, saveImage } from "./export-image";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "./export-mesh";
 import { massRows, total } from "./mass";
 import { report } from "./mesh-check";
+import { sections } from "./metadata";
 import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
@@ -568,6 +569,22 @@ function renderStats() {
   );
 }
 
+/** What the file says about a part besides its shape. */
+function metadata(node: SceneNode, meshes: THREE.Mesh[]) {
+  const header = active?.model?.header;
+  // A body of a part with several has the product above it.
+  const index = node.product ?? (node.children.length ? undefined : node.parent?.product);
+  const product = index === undefined ? null : (header?.products?.[index] ?? null);
+  const info = meshes.length === 1 ? (meshes[0].userData as MeshInfo).info : undefined;
+  const body = info === undefined ? null : (header?.bodyInfos?.[info] ?? null);
+  return sections(node.name, product, body, node.product !== undefined).flatMap(({ title, rows }) => {
+    const head = document.createElement("div");
+    head.className = "sel-section";
+    head.textContent = title;
+    return [head, propsTable(rows)];
+  });
+}
+
 function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
   const host = $("#selection");
   if (!nodes.length) {
@@ -633,7 +650,7 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
     dd.innerHTML = `<span class="swatch" style="background:${color}"></span>${color}`;
     table.append(dt, dd);
   }
-  host.replaceChildren(title, actions, table);
+  host.replaceChildren(title, actions, table, ...(one ? metadata(one, meshes) : []));
 }
 
 viewer.onSelect = (nodes, mesh) => {

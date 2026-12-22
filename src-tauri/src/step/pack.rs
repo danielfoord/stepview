@@ -9,6 +9,7 @@
 //! without copying.
 
 use super::graph::Node;
+use super::meta::{BodyInfo, Meta, Product};
 use super::{Model, ShellMesh};
 use crate::mass::{Check, Mass};
 use serde::Serialize;
@@ -28,6 +29,8 @@ struct Header<'a> {
     /// How many bodies the tree has, with those that failed.
     bodies: usize,
     shells: Vec<ShellHeader<'a>>,
+    products: Vec<&'a Product>,
+    body_infos: Vec<&'a BodyInfo>,
     tree: TreeNode,
 }
 
@@ -68,6 +71,9 @@ struct TreeNode {
     name: String,
     children: Vec<TreeNode>,
     instances: Vec<Instance>,
+    /// Index into the products.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    product: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -77,6 +83,9 @@ struct Instance {
     shell: usize,
     name: String,
     matrix: [f64; 16],
+    /// Index into the body infos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    info: Option<usize>,
 }
 
 #[derive(Default)]
@@ -119,7 +128,8 @@ pub fn pack(model: &Model) -> Vec<u8> {
     }
 
     let mut bodies = 0;
-    let tree = tree_node(&model.tree, &index_of, &mut bodies);
+    let numbers = Numbers::of(&index_of, &model.meta);
+    let tree = tree_node(&model.tree, &numbers, &mut bodies);
     let header = Header {
         format: model.format,
         file_name: &model.file_name,
@@ -131,6 +141,8 @@ pub fn pack(model: &Model) -> Vec<u8> {
         failed_shells,
         bodies,
         shells,
+        products: model.meta.products.values().collect(),
+        body_infos: model.meta.bodies.values().collect(),
         tree,
     };
     let json = serde_json::to_vec(&header).expect("header serialises");
@@ -178,8 +190,25 @@ fn shell_header<'a>(step_id: u64, m: &'a ShellMesh, blob: &mut Blob) -> ShellHea
     }
 }
 
+/// Where things are in the lists of the header, by their STEP id.
+struct Numbers<'a> {
+    shells: &'a HashMap<u64, usize>,
+    products: HashMap<u64, usize>,
+    infos: HashMap<u64, usize>,
+}
+
+impl<'a> Numbers<'a> {
+    fn of(shells: &'a HashMap<u64, usize>, meta: &Meta) -> Self {
+        Numbers {
+            shells,
+            products: meta.products.keys().enumerate().map(|(i, &id)| (id, i)).collect(),
+            infos: meta.bodies.keys().enumerate().map(|(i, &id)| (id, i)).collect(),
+        }
+    }
+}
+
 /// `next` numbers the bodies in the order of [`Node::for_each_body`]: a node's own first.
-fn tree_node(n: &Node, index_of: &HashMap<u64, usize>, next: &mut usize) -> TreeNode {
+fn tree_node(n: &Node, numbers: &Numbers, next: &mut usize) -> TreeNode {
     let first = *next;
     *next += n.bodies.len();
     let instances = n
@@ -189,15 +218,17 @@ fn tree_node(n: &Node, index_of: &HashMap<u64, usize>, next: &mut usize) -> Tree
         .filter_map(|(i, b)| {
             Some(Instance {
                 body: first + i,
-                shell: *index_of.get(&b.shell)?,
+                shell: *numbers.shells.get(&b.shell)?,
                 name: b.name.clone(),
                 matrix: b.xform.to_column_major(),
+                info: numbers.infos.get(&b.body).copied(),
             })
         })
         .collect();
     TreeNode {
         name: n.name.clone(),
-        children: n.children.iter().map(|c| tree_node(c, index_of, next)).collect(),
+        children: n.children.iter().map(|c| tree_node(c, numbers, next)).collect(),
         instances,
+        product: n.product.and_then(|p| numbers.products.get(&p).copied()),
     }
 }

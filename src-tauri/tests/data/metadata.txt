@@ -1,0 +1,48 @@
+/* Appended to the entities of hollow-box-and-rod.step by the tests in meta.rs. */
+/* Material and density, as Open CASCADE writes them (with a wrong density unit). */
+#400=DESCRIPTIVE_REPRESENTATION_ITEM('S235JR','Structural steel');
+#401=REPRESENTATION('material name',(#400),#364);
+#402=PROPERTY_DEFINITION('material property','material name',#359);
+#403=PROPERTY_DEFINITION_REPRESENTATION(#402,#401);
+#404=(MASS_UNIT() NAMED_UNIT(*) SI_UNIT($,.GRAM.));
+#405=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.));
+#406=DERIVED_UNIT_ELEMENT(#404,3.);
+#407=DERIVED_UNIT_ELEMENT(#405,2.);
+#408=DERIVED_UNIT((#406,#407));
+#409=MEASURE_REPRESENTATION_ITEM('density measure',POSITIVE_RATIO_MEASURE(7.85),#408);
+#410=REPRESENTATION('density',(#409),#364);
+#411=PROPERTY_DEFINITION('material property','density',#359);
+#412=PROPERTY_DEFINITION_REPRESENTATION(#411,#410);
+/* User attributes: text, a length in a combined instance, a count, a group of two. */
+#420=DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Gr\X2\00FC\X0\n eloxiert');
+#421=REPRESENTATION('',(#420),#364);
+#422=PROPERTY_DEFINITION('Finish','user defined attribute',#366);
+#423=PROPERTY_DEFINITION_REPRESENTATION(#422,#421);
+#424=(LENGTH_MEASURE_WITH_UNIT() MEASURE_REPRESENTATION_ITEM() MEASURE_WITH_UNIT(LENGTH_MEASURE(2.5),#360) REPRESENTATION_ITEM('Wall'));
+#425=REPRESENTATION('',(#424),#364);
+#426=PROPERTY_DEFINITION('Wall','',#359);
+#427=PROPERTY_DEFINITION_REPRESENTATION(#426,#425);
+#428=VALUE_REPRESENTATION_ITEM('Bolts',COUNT_MEASURE(4.));
+#429=(BOOLEAN_REPRESENTATION_ITEM(.T.) REPRESENTATION_ITEM('Released'));
+#430=REPRESENTATION('',(#428,#429),#364);
+#431=PROPERTY_DEFINITION('Checklist','',#359);
+#432=PROPERTY_DEFINITION_REPRESENTATION(#431,#430);
+/* What the CAD system measured, for the rod only. */
+#440=SHAPE_ASPECT('','solid',#366,.F.);
+#441=PROPERTY_DEFINITION('','shape for validation properties',#440);
+#442=SHAPE_REPRESENTATION('',(#353),#364);
+#443=SHAPE_DEFINITION_REPRESENTATION(#441,#442);
+#444=DERIVED_UNIT_ELEMENT(#360,3.);
+#445=DERIVED_UNIT((#444));
+#446=MEASURE_REPRESENTATION_ITEM('volume measure',VOLUME_MEASURE(785.398163397),#445);
+#447=REPRESENTATION('volume',(#446),#364);
+#448=PROPERTY_DEFINITION('geometric validation property','volume of rod',#440);
+#449=PROPERTY_DEFINITION_REPRESENTATION(#448,#447);
+/* Layers: one with a body, one with a representation that has both. */
+#460=PRESENTATION_LAYER_ASSIGNMENT('10','Fasteners',(#353));
+#461=PRESENTATION_LAYER_ASSIGNMENT('1','',(#365));
+/* A raw material as a product of its own, that the part is made from. */
+#470=PRODUCT('AMS 4928','Titanium 6-4','',(#355));
+#471=PRODUCT_DEFINITION_FORMATION('1','',#470);
+#472=PRODUCT_DEFINITION('part definition','',#471,#358);
+#473=MAKE_FROM_USAGE_OPTION('material assignment','make from','',#359,#472,1,'',$);

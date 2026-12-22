@@ -2,6 +2,7 @@
 
 import type { Mass } from "./mass";
 import type { Check } from "./mesh-check";
+import type { BodyInfo, Product } from "./metadata";
 
 export type Range = [offset: number, length: number];
 
@@ -32,12 +33,16 @@ export interface InstanceData {
   shell: number;
   name: string;
   matrix: number[];
+  /** Index into `ModelHeader.bodyInfos`. */
+  info?: number;
 }
 
 export interface TreeData {
   name: string;
   children: TreeData[];
   instances: InstanceData[];
+  /** Index into `ModelHeader.products`. */
+  product?: number;
 }
 
 export interface ModelHeader {
@@ -54,6 +59,9 @@ export interface ModelHeader {
   /** Bodies in the file, with those that failed. */
   bodies: number;
   shells: ShellHeader[];
+  /** Both absent in payloads packed before metadata. */
+  products?: Product[];
+  bodyInfos?: BodyInfo[];
   tree: TreeData;
 }
 

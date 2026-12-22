@@ -83,6 +83,10 @@ marked `≈` where STEP curves are approximated (a finer quality gets closer). C
 inside a solid are subtracted. A body with gaps has no volume; the mesh check shows
 where they are.
 
+**Part data from STEP files** is listed for the selected part: part number, description,
+revision, layer, material and density, attributes added by the author, and the volume, area and
+centroid that the CAD system measured, to compare with those of the mesh.
+
 **Mesh check**, in the right-hand panel, counts what is wrong with the visible parts: open
 edges (gaps and holes), non-manifold edges (more than two triangles), flipped edges (triangles
 that face opposite ways), STL bodies that are inside out, and triangles dropped when loading
@@ -170,6 +174,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | --- | --- |
 | `src-tauri/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
 | `src-tauri/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
+| `src-tauri/src/step/meta.rs`, `src/metadata.ts` | Product data, materials, properties and layers from STEP files; how they are listed |
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |

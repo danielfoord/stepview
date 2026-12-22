@@ -34,6 +34,8 @@ export interface SceneNode {
   children: SceneNode[];
   meshes: THREE.Mesh[];
   visible: boolean;
+  /** Index into `ModelHeader.products`. */
+  product?: number;
 }
 
 export interface MeshInfo {
@@ -44,6 +46,8 @@ export interface MeshInfo {
   triangles: number;
   faces: number;
   failedFaces: number;
+  /** Index into `ModelHeader.bodyInfos`. */
+  info?: number;
 }
 
 export type DisplayMode = "shaded-edges" | "shaded" | "edges" | "wireframe" | "xray";
@@ -269,7 +273,7 @@ export class Viewer {
     const closed: ClosedBody[] = [];
     let nextId = 0;
     const build = (t: TreeData, parent: SceneNode | null): SceneNode => {
-      const node: SceneNode = { id: nextId++, name: t.name, parent, children: [], meshes: [], visible: true };
+      const node: SceneNode = { id: nextId++, name: t.name, parent, children: [], meshes: [], visible: true, product: t.product };
       const makeMesh = (inst: TreeData["instances"][number], owner: SceneNode) => {
         const sg = shellGeo[inst.shell];
         if (!sg) return;
@@ -306,6 +310,7 @@ export class Viewer {
           triangles: sg.triangles,
           faces: sg.header.faces,
           failedFaces: sg.header.failedFaces,
+          info: inst.info,
         };
         mesh.userData = info;
         if (sg.closed) closed.push({ mesh, ...sg.closed });
