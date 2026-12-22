@@ -31,6 +31,11 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Reload on change**: when an open file changes on disk, as when exporting it again from CAD,
+its tab reloads and keeps the camera, section, display mode, search, and what is hidden,
+selected and open in the tree (matched by name). Auto-reload in the Model panel turns this
+off; a changed file then gets a dot on its tab, and `⌘R` reloads it.
+
 **Recent files**: the last 10 are listed under File ▸ Open Recent, on the empty screen and in
 the Dock menu. Files that can't be found are greyed out. Clear Menu, or Clear on the empty
 screen, forgets them all.
@@ -126,6 +131,8 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src-tauri/src/watch.rs` | Notices changes to open files |
+| `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
 | `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body; totals of placed bodies |
 | `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), STEP / STL dispatch, macOS menu |

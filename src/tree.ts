@@ -31,7 +31,8 @@ export class TreeView {
 
   constructor(private host: HTMLElement) {}
 
-  set(root: SceneNode | null) {
+  /** Shows a new tree, with the given nodes open if there are any. */
+  set(root: SceneNode | null, open: SceneNode[] = []) {
     this.rows.clear();
     this.selected = [];
     this.find = null;
@@ -46,10 +47,21 @@ export class TreeView {
     ul.className = "tree-list";
     ul.append(this.renderNode(root, 0));
     this.host.append(ul);
-    this.expand(root);
-    // Open the first level of big assemblies too.
-    if (root.children.length === 1) this.expand(root.children[0]);
+    if (open.length) {
+      open.forEach((n) => this.expand(n)); // parents first, as `openNodes` has them
+    } else {
+      this.expand(root);
+      // Open the first level of big assemblies too.
+      if (root.children.length === 1) this.expand(root.children[0]);
+    }
     if (this.query) this.filter(this.query);
+  }
+
+  /** Nodes that are open, parents first; while searching, those that were open before. */
+  get openNodes(): SceneNode[] {
+    if (this.find) return this.openBefore;
+    // Rows are made when their parent is opened, so they are in this order.
+    return [...this.rows].filter(([, r]) => r.expanded).map(([n]) => n);
   }
 
   /** Shows only the nodes whose name contains `query`, and what is around them. */
@@ -58,15 +70,15 @@ export class TreeView {
     if (!this.root) return;
     const find = pattern(query);
     if (!find && !this.find) return;
-    const open = () => [...this.rows].filter(([, r]) => r.expanded).map(([n]) => n);
-    if (!this.find) this.openBefore = open();
+    const open = [...this.rows].filter(([, r]) => r.expanded).map(([n]) => n);
+    if (!this.find) this.openBefore = open;
     this.find = find;
     this.found = find && search(this.root, find);
     const { found } = this;
     // Rows made while opening come out filtered; the ones there already need it.
     for (const [node, row] of this.rows) this.applyFilter(node, row.el);
     const wanted = found?.open ?? new Set(this.openBefore);
-    for (const n of open()) if (!wanted.has(n)) this.collapse(n);
+    for (const n of open) if (!wanted.has(n)) this.collapse(n);
     // From the top down: a row exists only once its parent has been opened.
     const expand = (n: SceneNode) => {
       if (!wanted.has(n)) return;

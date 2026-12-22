@@ -3,6 +3,7 @@ pub mod mass;
 mod recent;
 pub mod step;
 pub mod stl;
+mod watch;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -34,9 +35,10 @@ pub fn load_model(
     }
 }
 
-/// Loads a STEP or STL file, returning the packed binary model.
+/// Loads a STEP or STL file, returning the packed binary model. `reload` is for a
+/// file that is open already.
 #[tauri::command]
-async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Result<Response, String> {
+async fn open_model(app: AppHandle, path: String, quality: Option<String>, reload: Option<bool>) -> Result<Response, String> {
     let quality = step::Quality::parse(quality.as_deref());
     let started = std::time::Instant::now();
     let handle = app.clone();
@@ -45,6 +47,7 @@ async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Re
         let emit = |p: step::Progress| {
             let _ = app.emit("load-progress", p);
         };
+        watch::start(&app, Path::new(&path));
         let model = load_model(Path::new(&path), quality, &emit)?;
         emit(step::Progress::Packing);
         Ok::<_, String>(step::pack(&model))
@@ -53,6 +56,7 @@ async fn open_model(app: AppHandle, path: String, quality: Option<String>) -> Re
     .map_err(|e| format!("Loader crashed: {e}"))
     .and_then(|r| r);
     match &bytes {
+        Ok(_) if reload == Some(true) => {} // not opened by the user, so not more recent
         Ok(_) => recent::add(&handle, &file),
         Err(_) => recent::refresh(&handle), // it may be gone
     }
@@ -126,6 +130,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                 &[
                     &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
                     &recent::menu::create(app)?,
+                    &MenuItem::with_id(app, "reload", "Reload", true, Some("CmdOrCtrl+R"))?,
                     &P::separator(app)?,
                     &MenuItem::with_id(app, "export-image", "Export Image…", true, Some("Shift+CmdOrCtrl+S"))?,
                     &P::separator(app)?,
@@ -168,8 +173,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(PendingOpen(Mutex::new(cli_files())))
         .manage(recent::Recent::default())
+        .manage(watch::Watch::default())
         .setup(|app| {
             recent::init(app.handle());
+            watch::run(app.handle().clone());
             Ok(())
         })
         // Files may have come or gone while another app was in front.
@@ -183,12 +190,13 @@ pub fn run() {
             take_pending_files,
             export::export_image,
             recent::recent_files,
-            recent::clear_recent_files
+            recent::clear_recent_files,
+            watch::unwatch
         ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "export-image" | "close-tab" | "find" => {
+        "open" | "export-image" | "close-tab" | "find" | "reload" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {

@@ -223,6 +223,13 @@ button.toggle.on,
   animation: spin 0.8s linear infinite;
   flex: none;
 }
+.tab-stale {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--select);
+  flex: none;
+}
 .tab-close {
   height: 20px;
   width: 20px;

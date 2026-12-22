@@ -9,6 +9,7 @@ import { lengthFormat } from "./measure-math";
 import { MeasureTool } from "./measure";
 import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
+import { matchTrees } from "./tree-match";
 import { labelOf } from "./tree-search";
 import {
   Viewer,
@@ -57,6 +58,12 @@ interface Tab {
   selMesh: THREE.Mesh | null;
   el: HTMLElement;
   closed: boolean;
+  /** There is a newer version on disk than the one shown. */
+  stale: boolean;
+  /** Reloading because the file changed: the old version stays on screen meanwhile. */
+  quiet: boolean;
+  /** Asked to reload while it was loading. */
+  again: boolean;
 }
 
 const tabs: Tab[] = [];
@@ -108,6 +115,9 @@ function addTab(path: string): Tab {
     selMesh: null,
     el,
     closed: false,
+    stale: false,
+    quiet: false,
+    again: false,
   };
   el.addEventListener("mousedown", (e) => {
     if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
@@ -138,6 +148,12 @@ function renderTabs() {
       s.className = "tab-spinner";
       parts.push(s);
     }
+    if (t.stale && t.status === "ready") {
+      const dot = document.createElement("span");
+      dot.className = "tab-stale";
+      dot.title = "Changed on disk. Reload to show the new version.";
+      parts.push(dot);
+    }
     const name = document.createElement("span");
     name.className = "tab-name";
     name.textContent = t.name;
@@ -162,6 +178,8 @@ function activate(tab: Tab | null) {
   }
   active = tab;
   viewer.show(tab?.scene ?? null);
+  // A reload in the background couldn't highlight its selection.
+  if (tab?.scene && tab.selNodes.length && !viewer.selection.length) viewer.select(tab.selNodes, tab.selMesh);
   if (tab) {
     tab.treeHost.hidden = false;
     $("#tree").scrollTop = tab.treeScroll;
@@ -182,6 +200,7 @@ function closeTab(tab: Tab) {
   const i = tabs.indexOf(tab);
   if (i < 0) return;
   tab.closed = true;
+  invoke("unwatch", { path: tab.path });
   tabs.splice(i, 1);
   const q = queue.indexOf(tab);
   if (q >= 0) queue.splice(q, 1);
@@ -247,8 +266,10 @@ async function load(tab: Tab) {
   renderTabs();
   syncToolbar();
   const t0 = performance.now();
+  const wasStale = tab.stale;
+  tab.stale = false; // unless it changes again from here on
   try {
-    const buf = await invoke<ArrayBuffer>("open_model", { path: tab.path, quality: tab.quality });
+    const buf = await invoke<ArrayBuffer>("open_model", { path: tab.path, quality: tab.quality, reload: !!tab.scene });
     if (tab.closed) return;
     setStage(tab, "Uploading to GPU…", 1);
     await nextFrame();
@@ -262,32 +283,92 @@ async function load(tab: Tab) {
     tab.model = decoded;
     tab.scene = scene;
     tab.loadMs = performance.now() - t0;
-    tab.selNodes = [];
-    tab.selMesh = null;
-    tab.tree.set(scene.root);
+    if (old?.root && scene.root) {
+      keepTreeState(tab, matchTrees(old.root, scene.root));
+    } else {
+      tab.selNodes = [];
+      tab.selMesh = null;
+      tab.tree.set(scene.root);
+    }
     tab.status = "ready";
     if (active === tab) activate(tab);
     else renderTabs();
     if (old) viewer.dispose(old);
+    if (tab.quiet) toast(`${tab.name} changed on disk and was reloaded.`);
     if (decoded.header.failedShells > 0) {
       toast(`${tab.name}: ${decoded.header.failedShells} body(ies) could not be tessellated and are not shown.`);
     }
   } catch (err) {
     console.error(err);
     if (tab.closed) return;
-    toast(`${tab.name}: ${err}`, true);
+    toast(tab.quiet ? `${tab.name} changed, but the new version can't be opened: ${err}` : `${tab.name}: ${err}`, true);
     if (tab.scene) {
       // A failed reload keeps the model it had.
       tab.status = "ready";
+      tab.stale ||= wasStale || tab.quiet;
       renderTabs();
       if (active === tab) syncLoading();
     } else {
       closeTab(tab);
     }
   } finally {
+    tab.quiet = false;
     if (active === tab) syncToolbar();
+    if (tab.again && !tab.closed) reload(tab, true);
+    tab.again = false;
   }
 }
+
+/** Loads a tab's file again. `quiet` leaves the old version usable meanwhile. */
+function reload(tab: Tab, quiet: boolean) {
+  if (tab.status === "loading") tab.again = true;
+  if (tab.status !== "ready") return; // waiting to be loaded anyway
+  tab.status = "queued";
+  tab.quiet = quiet;
+  tab.stage = { text: "Waiting for other files…", frac: 0 };
+  queue.push(tab);
+  renderTabs();
+  if (tab === active) syncLoading();
+  pump();
+}
+
+/** Carries what is hidden, selected and open over to the nodes of a reloaded model. */
+function keepTreeState(tab: Tab, pairs: Map<SceneNode, SceneNode>) {
+  const same = (nodes: SceneNode[]) => nodes.flatMap((n) => pairs.get(n) ?? []);
+  for (const [from, to] of pairs) if (!from.visible) viewer.setNodeVisible(to, false);
+  const mesh = tab.selMesh ? (tab.selNodes[0]?.meshes.indexOf(tab.selMesh) ?? -1) : -1;
+  const open = same(tab.tree.openNodes);
+  if (tab === active) tab.treeScroll = $("#tree").scrollTop;
+  tab.selNodes = same(tab.selNodes);
+  tab.selMesh = tab.selNodes[0]?.meshes[mesh] ?? null;
+  tab.tree.set(tab.scene!.root, open);
+}
+
+// ---------------------------------------------------------- changes on disk
+
+const AUTO_RELOAD = "auto-reload";
+let autoReload = localStorage.getItem(AUTO_RELOAD) !== "off";
+
+function setAutoReload(on: boolean) {
+  autoReload = on;
+  localStorage.setItem(AUTO_RELOAD, on ? "on" : "off");
+  $("#btn-autoreload").classList.toggle("on", on);
+  $("#btn-autoreload").setAttribute("aria-pressed", String(on));
+  if (on) for (const t of tabs) if (t.stale) reload(t, true);
+}
+$("#btn-autoreload").addEventListener("click", () => setAutoReload(!autoReload));
+setAutoReload(autoReload);
+
+listen<string>("file-changed", ({ payload }) => {
+  const tab = tabs.find((t) => t.path === payload);
+  if (!tab) return;
+  tab.stale = true;
+  if (autoReload) reload(tab, true);
+  else {
+    renderTabs();
+    toast(`${tab.name} changed on disk. Reload it with ${navigator.userAgent.includes("Mac") ? "⌘R" : "Ctrl+R"}.`);
+  }
+});
 
 const STAGES: Record<string, string> = {
   reading: "Reading file…",
@@ -315,7 +396,7 @@ function setStage(tab: Tab, text: string, frac: number) {
 /** The loading card shows while the current tab is queued or loading. */
 function syncLoading() {
   const tab = active;
-  const show = !!tab && tab.status !== "ready";
+  const show = !!tab && tab.status !== "ready" && !tab.quiet;
   $("#loading").hidden = !show;
   if (!show) return;
   $("#loading-file").textContent = tab.name;
@@ -563,14 +644,7 @@ $<HTMLSelectElement>("#sel-quality").addEventListener("change", (e) => {
   const quality = (e.target as HTMLSelectElement).value;
   if (!active || active.quality === quality || isStlTab(active)) return;
   active.quality = quality;
-  if (active.status === "ready" && !queue.includes(active)) {
-    queue.push(active);
-    active.status = "queued";
-    active.stage = { text: "Waiting for other files…", frac: 0 };
-    renderTabs();
-    syncLoading();
-    pump();
-  }
+  reload(active, false);
 });
 
 /** Makes the toolbar show the current tab's display settings. */
@@ -724,6 +798,11 @@ window.addEventListener("keydown", (e) => {
     showExport();
     return;
   }
+  if (!nativeMenu && mod && !e.shiftKey && key === "r") {
+    e.preventDefault();
+    if (active) reload(active, false);
+    return;
+  }
   if (!nativeMenu && mod && !e.shiftKey && key === "f") {
     e.preventDefault();
     focusSearch();
@@ -792,6 +871,7 @@ listen<string>("menu", ({ payload }) => {
   if (payload === "open") chooseFiles();
   else if (payload === "export-image") showExport();
   else if (payload === "find") focusSearch();
+  else if (payload === "reload" && active) reload(active, false);
   else if (payload === "close-tab" && active) closeTab(active);
 });
 
