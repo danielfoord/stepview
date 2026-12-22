@@ -31,6 +31,9 @@ between them. The pointer snaps to corners and edges.
 viewport's size, optionally with a transparent background or without the grid. A
 measurement that is showing is included.
 
+**Theme**: System (the default, which follows the operating system), Light or Dark, from
+View ▸ Theme or the last button of the toolbar.
+
 **Reload on change**: when an open file changes on disk, as when exporting it again from CAD,
 its tab reloads and keeps the camera, section, display mode, search, and what is hidden,
 selected and open in the tree (matched by name). Auto-reload in the Model panel turns this
@@ -131,6 +134,7 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 | `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
 | `src-tauri/src/step/pack.rs` | Binary payload format |
 | `src-tauri/src/stl.rs` | STL parser (binary / ASCII) and mesh welding, normals, crease edges |
+| `src/theme.ts`, `src-tauri/src/theme.rs` | Theme setting; colours are variables in `src/styles.css` |
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |

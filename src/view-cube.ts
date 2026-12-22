@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { ViewColors } from "./theme";
 
 /** Size of the square the cube is drawn in, and its gap to the edges, in CSS pixels. */
 const SIZE = 150;
@@ -43,7 +44,7 @@ export class ViewCube {
   private highlight: THREE.Mesh;
   private hovered: THREE.Vector3 | null = null;
 
-  constructor() {
+  constructor(colors: ViewColors) {
     this.camera.position.set(0, 0, 5);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(0, 0, 0);
@@ -52,7 +53,7 @@ export class ViewCube {
     for (const f of FACES) {
       const face = new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
-        new THREE.MeshBasicMaterial({ map: faceTexture(f.label), toneMapped: false }),
+        new THREE.MeshBasicMaterial({ map: textTexture(256, 256, 54, f.label, colors.cubeText, colors.cubeFace), toneMapped: false }),
       );
       const z = new THREE.Vector3(...f.normal);
       const y = new THREE.Vector3(...f.up);
@@ -63,26 +64,26 @@ export class ViewCube {
     this.cube.add(
       new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)),
-        new THREE.LineBasicMaterial({ color: 0x8791a3, toneMapped: false }),
+        new THREE.LineBasicMaterial({ color: colors.cubeLine, toneMapped: false }),
       ),
     );
 
     this.highlight = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicMaterial({ color: 0x5aa9f0, transparent: true, opacity: 0.6, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: colors.accent, transparent: true, opacity: 0.6, toneMapped: false }),
     );
     this.highlight.visible = false;
     this.cube.add(this.highlight);
-    this.addAxes();
+    this.addAxes(colors);
   }
 
   /** X, Y and Z along the cube's edges, from its lower front left corner. */
-  private addAxes() {
+  private addAxes(colors: ViewColors) {
     const origin = new THREE.Vector3(-1.08, -1.08, -1.08);
     for (const [label, color, dir] of [
-      ["X", "#ef5350", new THREE.Vector3(1, 0, 0)],
-      ["Y", "#66bb6a", new THREE.Vector3(0, 1, 0)],
-      ["Z", "#42a5f5", new THREE.Vector3(0, 0, 1)],
+      ["X", colors.x, new THREE.Vector3(1, 0, 0)],
+      ["Y", colors.y, new THREE.Vector3(0, 1, 0)],
+      ["Z", colors.z, new THREE.Vector3(0, 0, 1)],
     ] as const) {
       const length = 2.45;
       const shaft = new THREE.Mesh(
@@ -98,6 +99,18 @@ export class ViewCube {
       letter.scale.setScalar(0.5);
       this.cube.add(shaft, letter);
     }
+  }
+
+  /** Frees its GPU resources. */
+  dispose() {
+    this.cube.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments || o instanceof THREE.Sprite)) return;
+      // Sprites share one geometry, which belongs to three.js.
+      if (!(o instanceof THREE.Sprite)) o.geometry.dispose();
+      const m = o.material as THREE.MeshBasicMaterial;
+      m.map?.dispose();
+      m.dispose();
+    });
   }
 
   /** The region under a position in the viewport (CSS pixels, y down), if any. */
@@ -136,10 +149,6 @@ export class ViewCube {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, width, height);
   }
-}
-
-function faceTexture(label: string) {
-  return textTexture(256, 256, 54, label, "#dfe4ec", "#2b313d");
 }
 
 function textTexture(w: number, h: number, size: number, text: string, color: string, background?: string) {

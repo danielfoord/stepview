@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { DecodedModel, TreeData } from "./model";
+import type { ViewColors } from "./theme";
 import { ViewCube } from "./view-cube";
 
 /** A node of the product tree as shown in the UI. Leaves own meshes. */
@@ -58,9 +59,7 @@ export class ModelScene {
   view: ViewState | null = null;
 }
 
-const DEFAULT_COLOR = new THREE.Color(0.72, 0.74, 0.78);
 const SELECT_COLOR = new THREE.Color("#ffb020");
-const EDGE_COLOR = new THREE.Color("#10141b");
 
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -83,7 +82,7 @@ export class Viewer {
   private needsRender = true;
   private headlight = new THREE.DirectionalLight(0xffffff, 1.6);
 
-  private cube = new ViewCube();
+  private cube: ViewCube;
 
   mode: DisplayMode = "shaded-edges";
   showGrid = true;
@@ -96,7 +95,11 @@ export class Viewer {
   /** Materials of extra objects that the section plane should cut too. */
   readonly clipped: THREE.Material[] = [];
 
-  constructor(private container: HTMLElement) {
+  constructor(
+    private container: HTMLElement,
+    private colors: ViewColors,
+  ) {
+    this.cube = new ViewCube(colors);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x000000, 0);
@@ -125,7 +128,7 @@ export class Viewer {
     this.scene.add(this.active.group);
 
     this.edgeMaterial = new THREE.LineBasicMaterial({
-      color: EDGE_COLOR,
+      color: colors.edge,
       transparent: true,
       opacity: 0.75,
     });
@@ -258,6 +261,7 @@ export class Viewer {
     this.scene.remove(from.group);
     this.active = to;
     this.scene.add(to.group);
+    this.colorPlainParts();
     if (to.view) this.restoreView(to.view);
     else if (to.settings) this.applySettings(to.settings);
     this.applyMode();
@@ -340,8 +344,10 @@ export class Viewer {
   }
 
   private material(scene: ModelScene, color: [number, number, number] | null, vertexColors: boolean) {
-    const c = color ? new THREE.Color().setRGB(color[0], color[1], color[2], THREE.SRGBColorSpace) : DEFAULT_COLOR;
-    const key = `${c.getHexString()}|${vertexColors}`;
+    const c = color ? new THREE.Color().setRGB(color[0], color[1], color[2], THREE.SRGBColorSpace) : new THREE.Color(this.colors.part);
+    // Parts without a colour change it with the theme, so they don't share a material.
+    const plain = !color && !vertexColors;
+    const key = `${plain ? "plain" : c.getHexString()}|${vertexColors}`;
     let m = scene.materials.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
@@ -354,6 +360,7 @@ export class Viewer {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
+      m.userData.plain = plain;
       scene.materials.set(key, m);
     }
     return m;
@@ -365,13 +372,34 @@ export class Viewer {
       h = (base as THREE.MeshStandardMaterial).clone();
       h.emissive = SELECT_COLOR.clone();
       h.emissiveIntensity = 0.45;
-      h.color = h.vertexColors ? new THREE.Color(0xffffff) : h.color.clone().lerp(SELECT_COLOR, 0.35);
+      this.tint(base, h);
       this.active.highlight.set(base, h);
     }
     return h;
   }
 
+  private tint(base: THREE.Material, highlight: THREE.Material) {
+    const [b, h] = [base, highlight] as THREE.MeshStandardMaterial[];
+    h.color.copy(b.color);
+    if (!h.vertexColors) h.color.lerp(SELECT_COLOR, 0.35);
+  }
+
   // -------------------------------------------------------------- display
+
+  /** Changes the theme. Other models get it when they are shown. */
+  setColors(colors: ViewColors) {
+    this.colors = colors;
+    this.cube.dispose();
+    this.cube = new ViewCube(colors);
+    this.colorPlainParts();
+    this.applyMode();
+    this.updateGrid();
+  }
+
+  private colorPlainParts() {
+    for (const m of this.active.materials.values()) if (m.userData.plain) m.color.set(this.colors.part);
+    for (const [base, h] of this.active.highlight) this.tint(base, h);
+  }
 
   setMode(mode: DisplayMode) {
     this.mode = mode;
@@ -393,7 +421,7 @@ export class Viewer {
       m.needsUpdate = true;
     }
     this.edgeMaterial.opacity = xray ? 0.45 : this.mode === "edges" ? 0.95 : 0.75;
-    this.edgeMaterial.color.set(this.mode === "edges" ? "#c9d4e6" : EDGE_COLOR);
+    this.edgeMaterial.color.set(this.mode === "edges" ? this.colors.wire : this.colors.edge);
     for (const mesh of this.meshes) {
       (mesh.material as THREE.Material).visible = true;
       mesh.material = this.selected.has(mesh)
@@ -431,7 +459,7 @@ export class Viewer {
     const step = Math.pow(10, Math.floor(Math.log10(span / 10)));
     const extent = Math.ceil(span / step / 2) * 2 * step;
     const divisions = Math.round(extent / step);
-    const grid = new THREE.GridHelper(extent, divisions, 0x56627a, 0x343b49);
+    const grid = new THREE.GridHelper(extent, divisions, this.colors.gridAxis, this.colors.grid);
     grid.rotation.x = Math.PI / 2; // XZ -> XY plane
     const c = this.modelBox.getCenter(new THREE.Vector3());
     grid.position.set(

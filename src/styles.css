@@ -1,14 +1,55 @@
+/* Dark; the light theme below has to define the same colours. */
 :root {
   --bg: #14171e;
   --panel: #1a1e27;
   --panel-2: #20252f;
   --line: #2b313d;
   --text: #dfe4ec;
-  --muted: #8791a3;
+  --muted: #8f99ab;
   --accent: #5aa9f0;
-  --accent-2: #2f7fd0;
+  --accent-2: #2a72bd;
+  --accent-2-hover: #2c77c5;
+  --accent-soft: rgba(90, 169, 240, 0.25);
   --select: #ffb020;
-  --danger: #ef5350;
+  --select-soft: rgba(255, 176, 32, 0.14);
+  --mark: rgba(255, 176, 32, 0.4);
+
+  --hover: #283040;
+  --hover-line: #3a4352;
+  --hover-soft: rgba(255, 255, 255, 0.04);
+  --hover-strong: rgba(255, 255, 255, 0.08);
+  --on: rgba(90, 169, 240, 0.18);
+  --on-line: rgba(90, 169, 240, 0.55);
+  --on-text: #cfe6ff;
+
+  --card: rgba(20, 23, 30, 0.45);
+  --card-line: #3c4556;
+  --floating: rgba(26, 30, 39, 0.94);
+  --scrim: rgba(14, 16, 21, 0.55);
+  --shadow: rgba(0, 0, 0, 0.4);
+  --swatch-line: rgba(255, 255, 255, 0.25);
+  --toast: #253043;
+  --toast-line: #36435a;
+  --error: #3a1f24;
+  --error-line: #6b2c35;
+  --scrollbar: #2e3542;
+
+  /* The 3D view; see viewColors() in theme.ts. */
+  --view-1: #323a4a;
+  --view-2: #222834;
+  --view-3: #161a22;
+  --grid-axis: #56627a;
+  --grid: #343b49;
+  --edge: #10141b;
+  --wire: #c9d4e6;
+  --part: #dddfe5;
+  --cube-face: #2b313d;
+  --cube-text: #dfe4ec;
+  --cube-line: #8791a3;
+  --axis-x: #ef5350;
+  --axis-y: #66bb6a;
+  --axis-z: #42a5f5;
+
   --radius: 7px;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
@@ -16,6 +57,59 @@
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="light"] {
+  --bg: #eceff4;
+  --panel: #ffffff;
+  --panel-2: #f3f5f9;
+  --line: #d3d9e3;
+  --text: #1d2430;
+  --muted: #586377;
+  --accent: #1565bd;
+  --accent-2: #1f6dc2;
+  --accent-2-hover: #185ca8;
+  --accent-soft: rgba(21, 101, 189, 0.22);
+  --select: #c87400;
+  --select-soft: rgba(255, 176, 32, 0.22);
+  --mark: rgba(255, 176, 32, 0.5);
+
+  --hover: #e6eaf1;
+  --hover-line: #bcc5d3;
+  --hover-soft: rgba(20, 35, 60, 0.05);
+  --hover-strong: rgba(20, 35, 60, 0.1);
+  --on: rgba(21, 101, 189, 0.12);
+  --on-line: rgba(21, 101, 189, 0.5);
+  --on-text: #0f4d92;
+
+  --card: rgba(255, 255, 255, 0.6);
+  --card-line: #a9b4c5;
+  --floating: rgba(255, 255, 255, 0.95);
+  --scrim: rgba(60, 72, 92, 0.35);
+  --shadow: rgba(30, 45, 70, 0.22);
+  --swatch-line: rgba(0, 0, 0, 0.25);
+  --toast: #ffffff;
+  --toast-line: #bcc5d3;
+  --error: #fdeaea;
+  --error-line: #e2a3a6;
+  --scrollbar: #c2cad6;
+
+  --view-1: #fbfcfe;
+  --view-2: #e9edf3;
+  --view-3: #d3dae4;
+  --grid-axis: #8a97ab;
+  --grid: #bcc6d4;
+  --edge: #10141b;
+  --wire: #2b3546;
+  --part: #a9b4c4;
+  --cube-face: #ffffff;
+  --cube-text: #2b3546;
+  --cube-line: #7d899c;
+  --axis-x: #d32f2f;
+  --axis-y: #2e7d32;
+  --axis-z: #1565c0;
+
+  color-scheme: light;
 }
 
 * {
@@ -62,8 +156,8 @@ button {
   transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 button:hover {
-  background: #283040;
-  border-color: #3a4352;
+  background: var(--hover);
+  border-color: var(--hover-line);
 }
 button:active {
   transform: translateY(0.5px);
@@ -71,11 +165,11 @@ button:active {
 button.primary {
   background: var(--accent-2);
   border-color: var(--accent-2);
-  color: #fff;
+  color: #fff; /* both themes */
   font-weight: 600;
 }
 button.primary:hover {
-  background: #3a8ee0;
+  background: var(--accent-2-hover);
 }
 button.ghost {
   background: transparent;
@@ -87,9 +181,9 @@ button.small {
 }
 button.toggle.on,
 .group button.active {
-  background: rgba(90, 169, 240, 0.18);
-  border-color: rgba(90, 169, 240, 0.55);
-  color: #cfe6ff;
+  background: var(--on);
+  border-color: var(--on-line);
+  color: var(--on-text);
 }
 
 /* ---------------------------------------------------------------- toolbar */
@@ -194,7 +288,7 @@ button.toggle.on,
   flex: none;
 }
 .tab:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--hover-soft);
   color: var(--text);
 }
 .tab.active {
@@ -217,7 +311,7 @@ button.toggle.on,
 .tab-spinner {
   width: 11px;
   height: 11px;
-  border: 2px solid rgba(90, 169, 240, 0.25);
+  border: 2px solid var(--accent-soft);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -248,7 +342,7 @@ button.toggle.on,
   opacity: 1;
 }
 .tab-close:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--hover-strong);
   color: var(--text);
 }
 .tab-add {
@@ -313,7 +407,7 @@ main {
   flex: 1;
   min-width: 0;
   background:
-    radial-gradient(ellipse at 50% 35%, #323a4a 0%, #222834 45%, #161a22 100%);
+    radial-gradient(ellipse at 50% 35%, var(--view-1) 0%, var(--view-2) 45%, var(--view-3) 100%);
 }
 #viewport canvas {
   position: absolute;
@@ -351,6 +445,9 @@ main {
   outline: none;
   border-color: var(--accent);
 }
+.search input::placeholder {
+  color: var(--muted);
+}
 .search input:disabled {
   opacity: 0.5;
 }
@@ -363,7 +460,7 @@ main {
 }
 .tree mark {
   border-radius: 2px;
-  background: rgba(255, 176, 32, 0.4);
+  background: var(--mark);
   color: inherit;
 }
 
@@ -387,10 +484,10 @@ main {
   border-left: 2px solid transparent;
 }
 .tree .row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--hover-soft);
 }
 .tree li.selected > .row {
-  background: rgba(255, 176, 32, 0.14);
+  background: var(--select-soft);
   border-left-color: var(--select);
 }
 .tree .twisty {
@@ -412,11 +509,11 @@ main {
   border-radius: 3px;
 }
 .tree .icon.part {
-  background: linear-gradient(135deg, #7cb8f0, #3d7fc4);
+  background: linear-gradient(135deg, #7cb8f0, #3d7fc4); /* both themes */
 }
 .tree .icon.asm {
-  border: 1.5px solid #7cb8f0;
-  background: linear-gradient(135deg, transparent 50%, rgba(124, 184, 240, 0.5) 50%);
+  border: 1.5px solid #7cb8f0; /* both themes */
+  background: linear-gradient(135deg, transparent 50%, rgba(124, 184, 240, 0.5) 50%); /* both themes */
 }
 .tree .label {
   flex: 1;
@@ -495,7 +592,7 @@ main {
   border-radius: 2px;
   margin-right: 6px;
   vertical-align: -1px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--swatch-line);
 }
 
 /* ---------------------------------------------------------------- overlays */
@@ -518,9 +615,9 @@ main {
   min-height: 0;
   overflow: auto;
   padding: clamp(12px, 4vh, 36px) clamp(12px, 3vw, 48px);
-  border: 1.5px dashed #3c4556;
+  border: 1.5px dashed var(--card-line);
   border-radius: 16px;
-  background: rgba(20, 23, 30, 0.45);
+  background: var(--card);
   pointer-events: auto;
 }
 .empty-card svg {
@@ -592,10 +689,10 @@ main {
   place-items: center;
   border: 2px dashed var(--accent);
   border-radius: 14px;
-  background: rgba(47, 127, 208, 0.14);
+  background: var(--on);
   font-size: 16px;
   font-weight: 600;
-  color: #cfe6ff;
+  color: var(--on-text);
   pointer-events: none;
   z-index: 5;
 }
@@ -605,7 +702,7 @@ main {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(14, 16, 21, 0.55);
+  background: var(--scrim);
   backdrop-filter: blur(2px);
   z-index: 10;
 }
@@ -619,12 +716,12 @@ main {
   border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 50px var(--shadow);
 }
 .spinner {
   width: 28px;
   height: 28px;
-  border: 3px solid rgba(90, 169, 240, 0.25);
+  border: 3px solid var(--accent-soft);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -655,10 +752,10 @@ main {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  background: rgba(26, 30, 39, 0.92);
+  background: var(--floating);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 .section-bar {
   top: 12px;
@@ -705,7 +802,7 @@ main {
   fill: var(--accent);
 }
 .measure-tag {
-  fill: rgba(26, 30, 39, 0.94);
+  fill: var(--floating);
   stroke: var(--select);
 }
 .measure-label {
@@ -731,10 +828,10 @@ main {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 50px var(--shadow);
 }
 .dialog::backdrop {
-  background: rgba(14, 16, 21, 0.55);
+  background: var(--scrim);
 }
 .dialog h2 {
   margin: 0 0 14px;
@@ -774,17 +871,17 @@ button:disabled {
   max-width: min(640px, 90vw);
   padding: 10px 14px;
   border-radius: 9px;
-  background: #253043;
-  border: 1px solid #36435a;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  background: var(--toast);
+  border: 1px solid var(--toast-line);
+  box-shadow: 0 10px 30px var(--shadow);
   z-index: 20;
   cursor: pointer;
   user-select: text;
   -webkit-user-select: text;
 }
 .toast.error {
-  background: #3a1f24;
-  border-color: #6b2c35;
+  background: var(--error);
+  border-color: var(--error-line);
 }
 
 [hidden] {
@@ -796,7 +893,7 @@ button:disabled {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2e3542;
+  background: var(--scrollbar);
   border-radius: 5px;
   border: 2px solid var(--panel);
 }

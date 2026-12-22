@@ -23,22 +23,23 @@ export function packImage(name: string, png: Uint8Array): Uint8Array {
 }
 
 /**
- * Puts the viewport's background behind the rendered model and the measurement
- * (if any) over it.
+ * Puts the viewport's background (its three colours, or null for transparent)
+ * behind the rendered model and the measurement (if any) over it.
  */
-export async function composeImage(model: HTMLCanvasElement, overlay: SVGSVGElement | null, transparent: boolean) {
+export async function composeImage(model: HTMLCanvasElement, overlay: SVGSVGElement | null, background: readonly [string, string, string] | null) {
   const { width: w, height: h } = model;
   const out = document.createElement("canvas");
   out.width = w;
   out.height = h;
   const ctx = out.getContext("2d")!;
-  if (!transparent) {
+  if (background) {
     // The gradient of #viewport in styles.css. A CSS ellipse reaches the
     // farthest corner: √2 times as far as the farthest sides.
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, "#323a4a");
-    g.addColorStop(0.45, "#222834");
-    g.addColorStop(1, "#161a22");
+    const [middle, between, edge] = background;
+    g.addColorStop(0, middle);
+    g.addColorStop(0.45, between);
+    g.addColorStop(1, edge);
     ctx.save();
     ctx.translate(w * 0.5, h * 0.35);
     ctx.scale(w * 0.5 * Math.SQRT2, h * 0.65 * Math.SQRT2);

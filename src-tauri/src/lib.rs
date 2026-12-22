@@ -3,6 +3,7 @@ pub mod mass;
 mod recent;
 pub mod step;
 pub mod stl;
+mod theme;
 mod watch;
 
 use std::path::{Path, PathBuf};
@@ -154,7 +155,12 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                     &MenuItem::with_id(app, "find", "Find in Model Tree…", true, Some("CmdOrCtrl+F"))?,
                 ],
             )?,
-            &Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?,
+            &Submenu::with_items(
+                app,
+                "View",
+                true,
+                &[&theme::menu::create(app)?, &P::separator(app)?, &P::fullscreen(app, None)?],
+            )?,
             &Submenu::with_id_and_items(
                 app,
                 WINDOW_SUBMENU_ID,
@@ -175,6 +181,7 @@ pub fn run() {
         .manage(recent::Recent::default())
         .manage(watch::Watch::default())
         .setup(|app| {
+            theme::init(app.handle());
             recent::init(app.handle());
             watch::run(app.handle().clone());
             Ok(())
@@ -191,12 +198,13 @@ pub fn run() {
             export::export_image,
             recent::recent_files,
             recent::clear_recent_files,
-            watch::unwatch
+            watch::unwatch,
+            theme::set_theme
         ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "export-image" | "close-tab" | "find" | "reload" => {
+        "open" | "export-image" | "close-tab" | "find" | "reload" | "theme-system" | "theme-light" | "theme-dark" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {
