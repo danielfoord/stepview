@@ -402,6 +402,11 @@ main {
   border-bottom: 1px solid var(--line);
   flex: none;
 }
+#btn-board {
+  align-self: flex-start;
+  flex: none;
+  margin: 10px 12px 0;
+}
 .muted {
   color: var(--muted);
 }
@@ -629,6 +634,7 @@ main {
 }
 .sel-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
 }

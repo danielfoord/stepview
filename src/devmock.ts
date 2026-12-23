@@ -3,7 +3,8 @@
 //   cargo run --release -p stepview-loader --example inspect -- model.step --out dev-payloads/model.stpv
 // then open http://localhost:1420/?payload=/dev-payloads/model.stpv
 // (repeat `payload=` to open several files in tabs, `recent=` to list recent files;
-// `recent=!…` is one that no longer exists, `part=` to select parts like a link does).
+// `recent=!…` is one that no longer exists, `part=` to select parts like a link does,
+// `board=` for the circuit board of the file).
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { MeshOptions } from "./export-mesh";
@@ -34,6 +35,12 @@ export function installDevMock() {
           emit("recent-files", recent);
           return res.arrayBuffer();
         }
+        case "board_of":
+          return query.get("board");
+        case "show_board":
+          (window as { __board?: unknown }).__board = args;
+          if (query.has("no-boardview")) throw new Error("Can't open BoardView. Is it installed?");
+          return;
         case "recent_files":
           return recent;
         case "clear_recent_files":

@@ -74,6 +74,9 @@ struct TreeNode {
     /// Index into the products.
     #[serde(skip_serializing_if = "Option::is_none")]
     product: Option<usize>,
+    /// [`Node::occurrence`]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    occurrence: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -230,5 +233,6 @@ fn tree_node(n: &Node, numbers: &Numbers, next: &mut usize) -> TreeNode {
         children: n.children.iter().map(|c| tree_node(c, numbers, next)).collect(),
         instances,
         product: n.product.and_then(|p| numbers.products.get(&p).copied()),
+        occurrence: n.occurrence.clone(),
     }
 }

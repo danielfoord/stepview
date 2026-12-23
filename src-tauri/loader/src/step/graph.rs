@@ -35,6 +35,9 @@ pub struct Node {
     pub bodies: Vec<BodyInstance>,
     /// Its `product_definition`, if it is a product.
     pub product: Option<u64>,
+    /// What the assembly calls this one of the product. KiCad writes the part's reference there, such as J1, while the
+    /// product has the name of the footprint's model.
+    pub occurrence: Option<String>,
 }
 
 impl Node {
@@ -177,6 +180,11 @@ pub(super) fn clean_name(s: Option<&str>) -> Option<String> {
     } else {
         Some(s)
     }
+}
+
+/// The name of an occurrence. Open CASCADE writes a label such as `=>[0:1:1:3]` or `=>0:1:1:3` for one that has none.
+fn occurrence_name(s: Option<&str>) -> Option<String> {
+    clean_name(s).filter(|n| !n.starts_with("=>"))
 }
 
 // --------------------------------------------------------------------- graph
@@ -472,7 +480,9 @@ impl<'a> Graph<'a> {
 
         // 3b. Use NAUOs to detect relationships written the other way round
         //     (rep_1 = parent). Those get flipped and their transform inverted.
+        //     They also say what the assembly calls the part.
         let mut reversed: HashSet<u64> = HashSet::new();
+        let mut occurrences: HashMap<u64, String> = HashMap::new();
         for &id in &ids {
             let Some(p) = self.get(id, "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION") else { continue };
             let (Some(rel), Some(pds)) = (p.first().and_then(p_ref), p.get(1).and_then(p_ref)) else {
@@ -480,6 +490,9 @@ impl<'a> Graph<'a> {
             };
             let Some(nauo) = self.pds_definition(pds) else { continue };
             let Some(np) = self.get(nauo, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") else { continue };
+            if let Some(name) = occurrence_name(np.get(1).and_then(p_str)) {
+                occurrences.insert(rel, name);
+            }
             let Some(child_pd) = np.get(4).and_then(p_ref) else { continue };
             let Some((r1, r2, _)) = self.rep_relationship(rel) else { continue };
             let child_classes: HashSet<u64> = pd_reps
@@ -516,7 +529,7 @@ impl<'a> Graph<'a> {
             class_name.entry(uf.find(rep)).or_insert_with(|| label.clone());
         }
 
-        let mut children: BTreeMap<u64, Vec<(u64, Xform)>> = BTreeMap::new();
+        let mut children: BTreeMap<u64, Vec<Child>> = BTreeMap::new();
         let mut has_parent: HashSet<u64> = HashSet::new();
         for (parent, child, t, rel) in links {
             let (parent, child, t) = if reversed.contains(&rel) {
@@ -528,7 +541,7 @@ impl<'a> Graph<'a> {
             if pc == cc {
                 continue;
             }
-            children.entry(pc).or_default().push((cc, t));
+            children.entry(pc).or_default().push((cc, t, occurrences.get(&rel).cloned()));
             has_parent.insert(cc);
         }
         // mapped_item: placed copy of another representation.
@@ -548,7 +561,7 @@ impl<'a> Graph<'a> {
                 let to = p.get(2).and_then(p_ref).and_then(|t| self.placement(t)).unwrap_or_default();
                 let cc = uf.find(rep);
                 if cc != class {
-                    children.entry(class).or_default().push((cc, to.mul(&from.inverse())));
+                    children.entry(class).or_default().push((cc, to.mul(&from.inverse()), None));
                     has_parent.insert(cc);
                 }
             }
@@ -616,7 +629,7 @@ impl<'a> Graph<'a> {
                         xform: Xform::IDENTITY,
                     })
                     .collect(),
-                product: None,
+                ..Default::default()
             });
         }
 
@@ -625,8 +638,7 @@ impl<'a> Graph<'a> {
             _ => Node {
                 name: file_name.to_string(),
                 children: roots,
-                bodies: Vec::new(),
-                product: None,
+                ..Default::default()
             },
         }
     }
@@ -768,8 +780,11 @@ fn predefined_colour(name: &str) -> Option<Rgb> {
     })
 }
 
+/// The class of a part, where it goes, and what the assembly calls it.
+type Child = (u64, Xform, Option<String>);
+
 struct Walker<'g> {
-    children: &'g BTreeMap<u64, Vec<(u64, Xform)>>,
+    children: &'g BTreeMap<u64, Vec<Child>>,
     bodies: &'g HashMap<u64, Vec<(u64, Option<String>, Vec<u64>)>>,
     names: &'g HashMap<u64, String>,
     products: &'g HashMap<u64, u64>,
@@ -803,7 +818,10 @@ impl Walker<'_> {
             .get(&class)
             .into_iter()
             .flatten()
-            .filter_map(|(c, t)| self.walk(*c, world.mul(t), stack))
+            .filter_map(|(c, t, occurrence)| {
+                let node = self.walk(*c, world.mul(t), stack)?;
+                Some(Node { occurrence: occurrence.clone(), ..node })
+            })
             .collect();
         stack.pop();
         if bodies.is_empty() && children.is_empty() {
@@ -816,7 +834,7 @@ impl Walker<'_> {
             only.product = self.products.get(&class).copied().or(only.product);
             return Some(only);
         }
-        Some(Node { name, children, bodies, product: self.products.get(&class).copied() })
+        Some(Node { name, children, bodies, product: self.products.get(&class).copied(), occurrence: None })
     }
 }
 
@@ -865,5 +883,22 @@ mod tests {
         assert_eq!(decode_step_string("It''s"), "It's");
         assert_eq!(decode_step_string("\\X\\E9t\\X\\E9"), "été");
         assert_eq!(decode_step_string("  plain  "), "plain");
+    }
+
+    /// `tests/data/board.step` is KiCad's own export of a made-up board, with one model on J1 and U3.
+    #[test]
+    fn a_boards_parts_keep_their_references() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/board.step");
+        let model = crate::load_model(&file, crate::step::Quality::Draft, &|_| {}).unwrap();
+        let parts: Vec<_> = model.tree.children.iter().map(|n| (n.name.as_str(), n.occurrence.as_deref())).collect();
+        assert_eq!(parts, [("block", Some("J1")), ("block", Some("U3")), ("board_PCB", None)]);
+    }
+
+    #[test]
+    fn a_label_is_no_name() {
+        assert_eq!(occurrence_name(Some("J1")).as_deref(), Some("J1"));
+        assert_eq!(occurrence_name(Some("=>[0:1:1:3]")), None);
+        assert_eq!(occurrence_name(Some("=>0:1:1:3")), None);
+        assert_eq!(occurrence_name(Some("")), None);
     }
 }

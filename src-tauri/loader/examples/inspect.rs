@@ -10,7 +10,8 @@ use std::path::Path;
 
 fn print_tree(n: &Node, depth: usize) {
     let pad = "  ".repeat(depth);
-    println!("{pad}- {} ({} bodies)", n.name, n.bodies.len());
+    let occurrence = n.occurrence.as_ref().map(|o| format!(" [{o}]")).unwrap_or_default();
+    println!("{pad}- {}{occurrence} ({} bodies)", n.name, n.bodies.len());
     for b in &n.bodies {
         let t = b.xform.m;
         println!(
