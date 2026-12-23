@@ -20,7 +20,7 @@ import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
 import { type MenuTarget, TreeMenu } from "./tree-menu";
 import { matchTrees } from "./tree-match";
-import { labelOf } from "./tree-search";
+import { labelOf, named } from "./tree-search";
 import {
   Viewer,
   collectMeshes,
@@ -77,6 +77,14 @@ interface Tab {
   quiet: boolean;
   /** Asked to reload while it was loading. */
   again: boolean;
+  /** Parts to select once it is loaded. */
+  parts: string[];
+}
+
+/** Mirrors `Request` in `src-tauri/src/link.rs`. */
+interface OpenRequest {
+  path: string;
+  parts: string[];
 }
 
 /** Where the last units chosen for a file without them are kept, for the next one. */
@@ -136,6 +144,7 @@ function addTab(path: string): Tab {
     stale: false,
     quiet: false,
     again: false,
+    parts: [],
   };
   el.addEventListener("mousedown", (e) => {
     if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
@@ -309,6 +318,7 @@ async function load(tab: Tab) {
     tab.status = "ready";
     if (active === tab) activate(tab);
     else renderTabs();
+    showParts(tab);
     if (old) viewer.dispose(old);
     if (tab.quiet) toast(`${tab.name} changed on disk and was reloaded.`);
     if (decoded.header.failedShells > 0) {
@@ -333,6 +343,22 @@ async function load(tab: Tab) {
     if (tab.again && !tab.closed) reload(tab, true);
     tab.again = false;
   }
+}
+
+/** Selects the parts that a link asked for, and moves the camera to them. */
+function showParts(tab: Tab) {
+  if (!tab.scene?.root || !tab.parts.length) return;
+  const { nodes, missing } = named(tab.scene.root, tab.parts);
+  tab.parts = [];
+  if (missing.length) toast(`${tab.name} has no part called ${missing.map((m) => `“${m}”`).join(", ")}.`, true);
+  if (!nodes.length) return;
+  if (tab !== active) {
+    tab.selNodes = nodes; // selected when the tab is shown
+    tab.selMesh = null;
+    return;
+  }
+  viewer.select(nodes);
+  viewer.fit(undefined, true, nodes.flatMap((n) => collectMeshes(n)));
 }
 
 /** Loads a tab's file again. `quiet` leaves the old version usable meanwhile. */
@@ -1494,8 +1520,15 @@ listen<RecentFile[]>("recent-files", ({ payload }) => renderRecent(payload)).the
 // --------------------------------------------------------- files from the OS
 
 async function openPending() {
-  const paths = await invoke<string[]>("take_pending_files");
-  if (paths.length) openPaths(paths);
+  const files = await invoke<OpenRequest[]>("take_pending_files");
+  if (!files.length) return;
+  openPaths(files.map((f) => f.path));
+  for (const { path, parts } of files) {
+    const tab = tabs.find((t) => t.path === path);
+    if (!tab || !parts.length) continue;
+    tab.parts = parts;
+    if (tab.status === "ready") showParts(tab);
+  }
 }
 listen("open-file", openPending);
 openPending();
