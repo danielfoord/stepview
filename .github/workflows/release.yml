@@ -104,7 +104,8 @@ jobs:
             echo "{\"plugins\":{\"updater\":{\"pubkey\":\"$(cat trial.key.pub)\"}}}" > trial.json
           fi
           npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json --config trial.json -- --locked
-          find "$OUT/bundle" -type f \( -name '*.app.tar.gz' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | while read -r file; do
+          # Deeper down are the packagers' own tools.
+          find "$OUT/bundle" -mindepth 2 -maxdepth 2 -type f \( -name '*.app.tar.gz' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | while read -r file; do
             [ -f "$file.sig" ] || { echo "error: $file isn't signed"; exit 1; }
           done
         env:
@@ -116,7 +117,7 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node scripts/smoke.mjs "$OUT"/${{ matrix.program }} "screen-${{ matrix.name }}.png"
       - run: |
           mkdir release
-          find "$OUT/bundle" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
+          find "$OUT/bundle" -mindepth 2 -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
           ls -l release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
