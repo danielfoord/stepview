@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const [program, shot] = process.argv.slice(2);
-const app = spawn(program, ["src-tauri/tests/data/hollow-box-and-rod.step"], { stdio: ["ignore", "inherit", "pipe"] });
+const app = spawn(program, ["src-tauri/loader/tests/data/hollow-box-and-rod.step"], { stdio: ["ignore", "inherit", "pipe"] });
 let output = "";
 let ended;
 app.stderr.on("data", (d) => (output += d));

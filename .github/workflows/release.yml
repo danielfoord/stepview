@@ -86,7 +86,7 @@ jobs:
       - run: rustup target add ${{ matrix.rust }}
       - run: npm ci
       - run: npm run test:unit
-      - run: cargo test --lib --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --workspace --lib --locked --manifest-path src-tauri/Cargo.toml
       - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
       - run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
       - if: runner.os == 'macOS'
