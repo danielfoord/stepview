@@ -1,3 +1,11 @@
+/* For names, sizes and amounts, with weights and widths. Only the Latin letters: others are in the system's font. */
+@font-face {
+  font-family: "Archivo Variable";
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2");
+}
+
 /* Dark; the light theme below has to define the same colours. */
 :root {
   --bg: #14171e;
@@ -6,24 +14,26 @@
   --line: #2b313d;
   --text: #dfe4ec;
   --muted: #8f99ab;
+  --brand: #5aa9f0;
+  --on-brand: #0e2440;
   --accent: #5aa9f0;
-  --accent-2: #2a72bd;
-  --accent-2-hover: #2c77c5;
+  --accent-2: #5aa9f0;
+  --accent-2-hover: #78b8f3;
+  --on-accent: #0e2440;
   --accent-soft: rgba(90, 169, 240, 0.25);
   --select: #ffb020;
+  --select-dot: #ffb020; /* with a dark ring, as on the model */
   --select-soft: rgba(255, 176, 32, 0.14);
-  --mark: rgba(255, 176, 32, 0.4);
+  --mark: rgba(90, 169, 240, 0.4);
 
   --hover: #283040;
   --hover-line: #3a4352;
   --hover-soft: rgba(255, 255, 255, 0.04);
   --hover-strong: rgba(255, 255, 255, 0.08);
-  --on: rgba(90, 169, 240, 0.18);
-  --on-line: rgba(90, 169, 240, 0.55);
-  --on-text: #cfe6ff;
+  --on: #0e2440;
+  --on-line: #5aa9f0;
+  --on-text: #cfe7ff;
 
-  --card: rgba(20, 23, 30, 0.45);
-  --card-line: #3c4556;
   --floating: rgba(26, 30, 39, 0.94);
   --scrim: rgba(14, 16, 21, 0.55);
   --shadow: rgba(0, 0, 0, 0.4);
@@ -55,7 +65,9 @@
 
   --radius: 7px;
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --system: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --archivo: "Archivo Variable", var(--system);
+  font-family: var(--system);
   font-size: 13px;
   color: var(--text);
   background: var(--bg);
@@ -69,24 +81,26 @@
   --line: #d3d9e3;
   --text: #1d2430;
   --muted: #586377;
-  --accent: #1565bd;
-  --accent-2: #1f6dc2;
-  --accent-2-hover: #185ca8;
-  --accent-soft: rgba(21, 101, 189, 0.22);
+  --brand: #5aa9f0;
+  --on-brand: #0e2440;
+  --accent: #1f66ae;
+  --accent-2: #1f66ae;
+  --accent-2-hover: #184c82;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(31, 102, 174, 0.22);
   --select: #c87400;
+  --select-dot: #ffb020;
   --select-soft: rgba(255, 176, 32, 0.22);
-  --mark: rgba(255, 176, 32, 0.5);
+  --mark: rgba(90, 169, 240, 0.4);
 
   --hover: #e6eaf1;
   --hover-line: #bcc5d3;
   --hover-soft: rgba(20, 35, 60, 0.05);
   --hover-strong: rgba(20, 35, 60, 0.1);
-  --on: rgba(21, 101, 189, 0.12);
-  --on-line: rgba(21, 101, 189, 0.5);
-  --on-text: #0f4d92;
+  --on: #cfe7ff;
+  --on-line: #1f66ae;
+  --on-text: #0e2440;
 
-  --card: rgba(255, 255, 255, 0.6);
-  --card-line: #a9b4c5;
   --floating: rgba(255, 255, 255, 0.95);
   --scrim: rgba(60, 72, 92, 0.35);
   --shadow: rgba(30, 45, 70, 0.22);
@@ -171,7 +185,7 @@ button:active {
 button.primary {
   background: var(--accent-2);
   border-color: var(--accent-2);
-  color: #fff; /* both themes */
+  color: var(--on-accent);
   font-weight: 600;
 }
 button.primary:hover {
@@ -191,13 +205,20 @@ button.toggle.on,
   border-color: var(--on-line);
   color: var(--on-text);
 }
+.group button.active {
+  position: relative; /* its whole border over the next button's */
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 /* ---------------------------------------------------------------- toolbar */
 
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 6px 4px;
   flex: none;
   flex-wrap: wrap;
   min-height: 46px;
@@ -205,30 +226,54 @@ button.toggle.on,
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-/* Tight enough for one row at the default window width. */
+/* Tight enough for one row at the default window width, also with the gaps above. */
 .toolbar button {
   padding: 0 7px;
 }
+/* A block in the bar's corner, as tall as the bar. */
 .brand {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  margin-right: 6px;
-  color: var(--accent);
+  align-self: stretch;
+  gap: 5px;
+  margin: -6px 0 -6px -12px;
+  padding: 0 7px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-family: var(--archivo);
+  font-stretch: 112%;
 }
-.brand span {
-  color: var(--text);
+.brand b {
+  font-weight: 800;
 }
 @media (max-width: 1430px) {
   .brand span {
     display: none;
   }
+  /* Beside all rows, if the buttons take more than one. */
+  .toolbar {
+    position: relative;
+    padding-left: 46px;
+  }
+  .brand {
+    position: absolute;
+    inset: 0 auto 0 0;
+    margin: 0;
+  }
+}
+/* The last button would otherwise get a row to itself, where there was room for it without the mark's block. */
+@media (max-width: 760px) {
+  .toolbar {
+    column-gap: 3px;
+    padding: 6px 8px 6px 40px;
+  }
+  .brand {
+    padding: 0 5px;
+  }
 }
 .brand svg {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 28px;
 }
 .sep {
   width: 1px;
@@ -332,7 +377,7 @@ button.toggle.on,
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--select);
+  background: var(--accent);
   flex: none;
 }
 .tab-close {
@@ -422,6 +467,8 @@ main {
   position: relative;
   flex: 1;
   min-width: 0;
+}
+#viewport.has-model {
   background:
     radial-gradient(ellipse at 50% 35%, var(--view-1) 0%, var(--view-2) 45%, var(--view-3) 100%);
 }
@@ -494,6 +541,8 @@ main {
 .explode output {
   min-width: 36px;
   text-align: right;
+  font-family: var(--archivo);
+  font-stretch: 86%;
   font-variant-numeric: tabular-nums;
 }
 .explode select {
@@ -535,6 +584,16 @@ main {
   background: var(--select-soft);
   border-left-color: var(--select);
 }
+.tree li.selected > .row > .icon.part {
+  background: var(--select);
+}
+.tree li.selected > .row > .icon.asm {
+  border-color: var(--select);
+  background: linear-gradient(135deg, transparent 50%, var(--select) 50%);
+}
+.tree li.selected > .row > .count {
+  color: var(--text);
+}
 .tree li.menu-open > .row {
   background: var(--on);
 }
@@ -557,11 +616,11 @@ main {
   border-radius: 3px;
 }
 .tree .icon.part {
-  background: linear-gradient(135deg, #7cb8f0, #3d7fc4); /* both themes */
+  background: var(--accent);
 }
 .tree .icon.asm {
-  border: 1.5px solid #7cb8f0; /* both themes */
-  background: linear-gradient(135deg, transparent 50%, rgba(124, 184, 240, 0.5) 50%); /* both themes */
+  border: 1.5px solid var(--accent);
+  background: linear-gradient(135deg, transparent 50%, var(--accent-soft) 50%);
 }
 .tree .label {
   flex: 1;
@@ -604,6 +663,7 @@ main {
 .props dl {
   display: grid;
   grid-template-columns: auto 1fr;
+  align-items: baseline;
   gap: 5px 12px;
   margin: 0;
 }
@@ -616,6 +676,8 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--archivo);
+  font-stretch: 86%;
   font-variant-numeric: tabular-nums;
   user-select: text;
   -webkit-user-select: text;
@@ -627,6 +689,21 @@ main {
   word-break: break-word;
   user-select: text;
   -webkit-user-select: text;
+}
+#selection .sel-title {
+  font-family: var(--archivo);
+  font-stretch: 112%;
+  font-weight: 700;
+}
+/* The same amber as in the tree and on the model. */
+#selection .sel-title::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--select);
 }
 .sel-section {
   margin: 14px 0 6px;
@@ -659,6 +736,8 @@ main {
 }
 .props select {
   height: 22px;
+  font-family: var(--system);
+  font-stretch: normal;
   margin: -3px 0;
   padding: 0 4px;
   background: var(--panel-2);
@@ -679,52 +758,64 @@ main {
   inset: 0;
   z-index: 1; /* above the canvas, which would take the clicks */
   display: grid;
-  grid-template: minmax(0, max-content) / minmax(0, max-content);
+  grid-template: minmax(0, max-content) / minmax(0, 420px);
   place-content: center;
   padding: 12px;
   pointer-events: none;
 }
 .empty-card {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   min-height: 0;
   overflow: auto;
-  padding: clamp(12px, 4vh, 36px) clamp(12px, 3vw, 48px);
-  border: 1.5px dashed var(--card-line);
-  border-radius: 16px;
-  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
   pointer-events: auto;
 }
-.empty-card svg {
-  width: 56px;
-  height: 56px;
-  color: var(--accent);
-  opacity: 0.85;
+.empty-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.empty-top svg {
+  width: 52px;
+  height: 58px;
+}
+.empty-top div {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .empty-card h1 {
+  margin: 0;
+  font-family: var(--archivo);
+  font-stretch: 112%;
   font-size: 18px;
-  font-weight: 600;
-  margin: 12px 0 6px;
+  font-weight: 800;
 }
 .empty-card p {
-  margin: 6px 0;
+  margin: 2px 0 0;
+}
+.empty-card > p {
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--line);
+}
+.empty-card a {
+  color: inherit;
+}
+.empty-card a:focus-visible {
+  outline-color: var(--on-brand);
 }
 .recent {
-  display: flex;
-  flex-direction: column;
-  width: 420px;
-  max-width: 100%;
-  min-height: 90px;
-  margin: 12px 0;
-  text-align: left;
+  padding: 4px 6px 6px;
 }
 .recent-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px 4px 10px;
+  padding: 0 0 2px 10px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -733,12 +824,18 @@ main {
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow: auto;
 }
 .recent li button {
   width: 100%;
+  height: 26px;
   gap: 12px;
   border-color: transparent;
+}
+.recent li button:hover {
+  background: var(--hover);
+}
+.recent li button:focus-visible {
+  outline-offset: -2px;
 }
 .recent-name {
   overflow: hidden;
@@ -755,9 +852,6 @@ main {
   color: var(--muted);
   font-size: 11px;
 }
-.empty-card a {
-  color: var(--accent);
-}
 
 .drop {
   position: absolute;
@@ -766,12 +860,17 @@ main {
   place-items: center;
   border: 2px dashed var(--accent);
   border-radius: 14px;
-  background: var(--on);
+  background: var(--accent-soft);
   font-size: 16px;
   font-weight: 600;
   color: var(--on-text);
   pointer-events: none;
   z-index: 5;
+}
+.drop > div {
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: var(--on);
 }
 
 .loading {
@@ -818,7 +917,7 @@ main {
 .bar > div {
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  background: var(--accent);
   transition: width 0.15s;
 }
 
@@ -889,6 +988,8 @@ main {
 .tree-menu output {
   min-width: 40px;
   text-align: right;
+  font-family: var(--archivo);
+  font-stretch: 86%;
   font-variant-numeric: tabular-nums;
 }
 
@@ -929,19 +1030,25 @@ main {
   z-index: 1;
   pointer-events: none;
 }
+/* Not amber, or it would vanish on a selected part. Dark and light, to be seen on any other. */
 .measure-line {
-  stroke: var(--select);
+  stroke: var(--text);
   stroke-width: 2;
 }
+.measure-line.under {
+  stroke: var(--bg);
+  stroke-width: 5;
+  opacity: 0.8;
+}
 .measure-leader {
-  stroke: var(--select);
+  stroke: var(--text);
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
   opacity: 0.8;
 }
 .measure-dot {
-  fill: var(--select);
-  stroke: var(--bg);
+  fill: var(--select-dot);
+  stroke: var(--edge);
   stroke-width: 1.5;
 }
 .measure-hover {
@@ -954,7 +1061,7 @@ main {
 }
 .measure-tag {
   fill: var(--floating);
-  stroke: var(--select);
+  stroke: var(--line);
 }
 .measure-label {
   fill: var(--text);
@@ -967,6 +1074,11 @@ main {
 #selection dd,
 #stats dd {
   white-space: normal;
+}
+/* What was measured, one step larger than the lines under it. */
+#measure .distance dt:first-child + dd {
+  font-size: 15px;
+  font-weight: 700;
 }
 #measure dl + .sel-title {
   margin-top: 14px;

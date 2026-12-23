@@ -226,6 +226,7 @@ function activate(tab: Tab | null) {
   }
   $("#tree-empty").hidden = !!tab;
   $("#empty").hidden = !!tab;
+  $("#viewport").classList.toggle("has-model", !!tab);
   syncToolbar();
   syncSearch();
   syncExplode();
@@ -1053,11 +1054,13 @@ measureTool.onChange = (sections) => {
     return;
   }
   $("#measure").replaceChildren(
-    ...sections.flatMap(({ title, rows }) => {
+    ...sections.flatMap(({ title, rows, distance }) => {
       const head = document.createElement("div");
       head.className = "sel-title";
       head.textContent = title;
-      return [head, propsTable(rows)];
+      const table = propsTable(rows);
+      table.classList.toggle("distance", !!distance);
+      return [head, table];
     }),
   );
 };

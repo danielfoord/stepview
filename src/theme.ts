@@ -56,6 +56,8 @@ export function viewColors() {
     wire: get("wire"),
     /** Parts without a colour of their own. */
     part: get("part"),
+    /** Their cut faces in a section. */
+    cut: get("brand"),
     cubeFace: get("cube-face"),
     cubeText: get("cube-text"),
     cubeLine: get("cube-line"),

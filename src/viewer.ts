@@ -761,8 +761,10 @@ export class Viewer {
       if (!this.isFilled(solid)) return;
       const { mesh } = solid[0];
       const base = this.baseOf(mesh);
-      const color = ((base.vertexColors && this.active.capColors.get(mesh)) || base.color).clone();
-      if (this.isLit(mesh)) color.lerp(SELECT_COLOR, 0.6);
+      const lit = this.isLit(mesh);
+      const plain = base.userData.plain && !lit;
+      const color = plain ? new THREE.Color(this.colors.cut) : ((base.vertexColors && this.active.capColors.get(mesh)) || base.color).clone();
+      if (lit) color.lerp(SELECT_COLOR, 0.6);
       looks.push({ solid, color, hatch });
     });
     this.caps.set(looks);

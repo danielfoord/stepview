@@ -10,8 +10,8 @@
   <body>
     <header class="toolbar">
       <div class="brand">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 7l9 5 9-5M12 12v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <span>StepView</span>
+        <svg viewBox="30 22 140 156" role="img" aria-label="StepView"><g id="mark" stroke-width=".7" stroke-linejoin="round"><path d="M37.6 136 100 172V136L68.8 118V82L37.6 64z" fill="#1f66ae" stroke="#1f66ae"/><path d="M162.3 136 100 172V136L162.3 100zM131.2 82 68.8 118V82L131.2 46z" fill="#0e2440" stroke="#0e2440"/><path d="M131.2 82 162.3 100 100 136 68.8 118zM100 28 131.2 46 68.8 82 37.6 64z" fill="#cfe7ff" stroke="#cfe7ff"/><ellipse cx="115.6" cy="109" rx="12.35" ry="7.13" fill="#0e2440"/></g></svg>
+        <span aria-hidden="true"><b>Step</b>View</span>
       </div>
       <button id="btn-open" class="primary" title="Open model files (⌘O)">
         <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
@@ -96,9 +96,13 @@
       <section id="viewport">
         <div id="empty" class="empty">
           <div class="empty-card">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M3 7l9 5 9-5M12 12v10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
-            <h1>Drop 3D models here</h1>
-            <p>STEP (AP203, AP214, AP242), STL, OBJ and 3MF — or <a href="#" id="link-open">browse…</a></p>
+            <div class="empty-top">
+              <svg viewBox="30 22 140 156" aria-hidden="true"><use href="#mark" /></svg>
+              <div>
+                <h1>Drop 3D models here</h1>
+                <p>STEP (AP203, AP214, AP242), STL, OBJ and 3MF — or <a href="#" id="link-open">browse…</a></p>
+              </div>
+            </div>
             <div id="recent" class="recent" hidden>
               <div class="recent-head"><span>Recent files</span><button id="recent-clear" class="ghost small" title="Forget all recent files">Clear</button></div>
               <ul id="recent-list"></ul>
