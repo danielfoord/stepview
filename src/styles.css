@@ -220,7 +220,7 @@ button.toggle.on,
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 6px 4px;
   flex: none;
   flex-wrap: wrap;
   min-height: 46px;
@@ -228,7 +228,7 @@ button.toggle.on,
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-/* Tight enough for one row at the default window width. */
+/* Tight enough for one row at the default window width, also with the gaps above. */
 .toolbar button {
   padding: 0 7px;
 }
@@ -251,6 +251,23 @@ button.toggle.on,
 @media (max-width: 1430px) {
   .brand span {
     display: none;
+  }
+  /* Beside all rows, if the buttons take more than one. */
+  .toolbar {
+    position: relative;
+    padding-left: 46px;
+  }
+  .brand {
+    position: absolute;
+    inset: 0 auto 0 0;
+    margin: 0;
+  }
+}
+/* The last button would otherwise get a row to itself, where there was room for it without the mark's block. */
+@media (max-width: 760px) {
+  .toolbar {
+    column-gap: 3px;
+    padding-right: 8px;
   }
 }
 .brand svg {
