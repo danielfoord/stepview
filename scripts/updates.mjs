@@ -1,7 +1,7 @@
 // What the app needs to update itself: a key of our own, and the list of files that it reads.
 //   node scripts/updates.mjs key                   makes the key, once ever, and gives it to GitHub
 //   node scripts/updates.mjs check                 fails unless a release can be signed
-//   node scripts/updates.mjs list v0.2.0 <folder>  writes latest.json for the files in it; the notes come in on stdin
+//   node scripts/updates.mjs list v0.2.0 <folder>  writes latest.json for the files in it; git-cliff's notes come in on stdin
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,13 +22,17 @@ const FILES = [
 /** The id of the key that a signature was made with, or of a public key. Both are minisign files in base64. */
 export const keyId = (text) => Buffer.from(Buffer.from(text, "base64").toString().split("\n")[1] ?? "", "base64").subarray(2, 10).toString("hex");
 
-/** GitHub's list of merged pull requests, as plain lines. */
+/** What git-cliff wrote, as plain lines: the app shows no Markdown. */
 export const plain = (notes) =>
   notes
-    .split("\n")
-    .filter((line) => /^[*-] .* by @\S+ in \S+$/.test(line))
-    .map((line) => line.replace(/^[*-] (.*) by @\S+ in \S+$/, "• $1"))
-    .join("\n");
+    .replace(/^## .*$/gm, "")
+    .replace(/^### /gm, "")
+    .replace(/^- /gm, "• ")
+    .replace(/ \(\[#\d+\]\([^)]*\)\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replaceAll("**", "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 /** `signed`: [file name, signature]. */
 export function list({ tag, repository, notes, date, pubkey, signed }) {

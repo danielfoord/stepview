@@ -50,16 +50,15 @@ password somewhere safe outside GitHub.** Installed apps accept nothing else, so
 install the next version by hand. Without a key no release is made.
 
 1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
-2. Tag the merged commit, and push the tag:
-   ```sh
-   git fetch && git tag v0.2.0 origin/main && git push origin v0.2.0
-   ```
-3. GitHub tests and builds the app for macOS, Windows and Linux, starts each one with a model, and
-   makes a **draft** release with the files, their checksums and a list of the merged pull requests.
-4. Look at the screenshots of that run, try the app, edit the notes, and publish the draft.
-   From then on, installed apps offer it. `latest.json` is the file that tells them.
+2. [Publish a release](https://github.com/danielfoord/stepview/releases/new) with the new tag `v0.2.0` on `main`, and the title
+   `StepView 0.2.0`. The text can stay empty. Publishing makes the tag: don't push one yourself.
+3. GitHub tests and builds the app for macOS, Windows and Linux, starts each one, and puts the files and their
+   checksums on the release. Below your text it adds what is new, from the titles of the merged pull requests
+   (`cliff.toml`). `devbox run changelog` shows that beforehand.
+4. Until all of it is there, the release is a pre-release. Then it becomes the latest one, and installed apps offer it.
+   Tick "Set as a pre-release" yourself to try it first: it stays one until you untick that.
 
-If a build fails, no draft is made. Before the draft is published you can delete the tag, fix the problem and tag
-again. After that, make a new version.
+If a build fails, it stays a pre-release without files, which no app offers. Run the failed jobs again, or delete the
+release and its tag, fix the problem and publish it again. Once it was the latest one, make a new version instead.
 
 By contributing you agree that your work is under the [MIT licence](LICENSE) of the project.

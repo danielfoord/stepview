@@ -20,6 +20,7 @@ test("a file that is missing, double or signed with another key stops the releas
   assert.equal(keyId(given.pubkey), Buffer.from("12345678").toString("hex"));
 });
 
-test("the notes are the pull requests, without links and names", () => {
-  assert.equal(plain("## What's Changed\n* feat: one by @me in https://x/1\n* fix: stand by @me in https://x/2\n\n**Full Changelog**: https://x"), "• feat: one\n• fix: stand");
+test("the notes are plain lines, without links and numbers", () => {
+  const notes = "## 0.2.0 — 2026-12-23\n\n### Features\n\n- One ([#1](https://x/1))\n- **mcp:** Two (**breaking**) ([#2](https://x/2))\n\n### Fixes\n\n- See [this](https://x)\n";
+  assert.equal(plain(notes), "Features\n\n• One\n• mcp: Two (breaking)\n\nFixes\n\n• See this");
 });
