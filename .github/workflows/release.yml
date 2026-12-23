@@ -1,0 +1,135 @@
+name: Release
+
+# A tag such as v0.2.0 makes a draft release with the app for every system. Nothing is
+# public until someone publishes the draft. Started by hand, or for a pull request that
+# changes how releases are made, it only builds.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/licences.mjs
+      - scripts/smoke.mjs
+      - scripts/version.mjs
+      - src-tauri/release.conf.json
+      - src-tauri/tauri.conf.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # A tag that doesn't match stops here, before anything is built.
+      - run: node scripts/version.mjs --check "$TAG"
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+            # One app for Apple silicon and Intel.
+            target: universal-apple-darwin
+            rust: aarch64-apple-darwin x86_64-apple-darwin
+            bundles: app,dmg
+            program: bundle/macos/StepView.app/Contents/MacOS/stepview
+          - name: windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust: x86_64-pc-windows-msvc
+            bundles: nsis
+            program: stepview.exe
+          - name: linux
+            # The oldest one, so that the app also runs on older distributions.
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            rust: x86_64-unknown-linux-gnu
+            bundles: appimage,deb,rpm
+            program: bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      OUT: src-tauri/target/${{ matrix.target }}/release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils xvfb imagemagick
+      - run: rustup target add ${{ matrix.rust }}
+      - run: npm ci
+      - run: npm run test:unit
+      - run: cargo test --lib --locked --manifest-path src-tauri/Cargo.toml
+      - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
+      - run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
+      - if: runner.os == 'macOS'
+        run: scripts/check-macos-links.sh "$OUT/stepview"
+      - name: Start the app and load a model
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node scripts/smoke.mjs "$OUT"/${{ matrix.program }} "screen-${{ matrix.name }}.png"
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # there is no FUSE on the runners
+      - run: |
+          mkdir release
+          find "$OUT/bundle" -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
+          ls -l release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.name }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-${{ matrix.name }}
+          path: screen-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - run: |
+          (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "StepView ${TAG#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}

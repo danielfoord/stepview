@@ -18,6 +18,7 @@ import { decodeModel, type DecodedModel } from "./model";
 import { TreeView, countLeaves } from "./tree";
 import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
+import { shortcutText } from "./shortcuts";
 import { type MenuTarget, TreeMenu } from "./tree-menu";
 import { matchTrees } from "./tree-match";
 import { labelOf } from "./tree-search";
@@ -46,6 +47,11 @@ const appWindow = getCurrentWindow();
 const nativeMenu = !("__STEPVIEW_MOCK__" in window) && navigator.userAgent.includes("Mac");
 /** Only macOS has a print dialog for a PDF; elsewhere the saved file can be printed. */
 const canPrint = navigator.userAgent.includes("Mac");
+for (const name of ["title", "placeholder"]) {
+  for (const e of document.querySelectorAll(`[${name}]`)) {
+    e.setAttribute(name, shortcutText(e.getAttribute(name)!, navigator.userAgent.includes("Mac")));
+  }
+}
 
 // --------------------------------------------------------------------- tabs
 

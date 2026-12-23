@@ -1,6 +1,6 @@
 # StepView
 
-A fast viewer for CAD files on macOS. It opens STEP files (`.step`, `.stp`: AP203, AP214 and
+A fast viewer for CAD files, for macOS, Windows and Linux. It opens STEP files (`.step`, `.stp`: AP203, AP214 and
 AP242) and STL, OBJ and 3MF meshes. Built with Rust, Tauri 2 and three.js.
 
 <picture>
@@ -18,9 +18,26 @@ Files stay on your computer: StepView sends nothing anywhere.
 
 ## Install
 
-There is no download yet; build it yourself. You need macOS 11 or later, the Xcode command line
-tools (`xcode-select --install`) and [Devbox](https://www.jetify.com/devbox), which brings the
-right versions of Node and Rust.
+Download StepView from [Releases](https://github.com/danielfoord/stepview/releases):
+
+| System | File |
+| --- | --- |
+| macOS 11 or later, Apple silicon and Intel | `.dmg` |
+| Windows 10 or later, 64-bit | `-setup.exe` |
+| Linux, 64-bit | `.AppImage` (make it executable, then run it), `.deb` or `.rpm` |
+
+The files are not signed by a registered developer, so the first start needs your permission:
+
+- **macOS**: open StepView once, then choose Open Anyway under System Settings ▸ Privacy & Security.
+- **Windows**: in the SmartScreen window, choose More info, then Run anyway.
+
+`SHA256SUMS` in each release has the checksums. `LICENSES.txt`, installed with the app, has the licences of
+everything in it.
+
+### Build it yourself
+
+On macOS, with the Xcode command line tools (`xcode-select --install`) and
+[Devbox](https://www.jetify.com/devbox), which brings the right versions of Node and Rust:
 
 ```sh
 git clone https://github.com/danielfoord/stepview.git
@@ -29,12 +46,14 @@ CI=true devbox run build
 open src-tauri/target/release/bundle/macos
 ```
 
-Then drag StepView to Applications. An app you built yourself opens without a warning.
+On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/start/prerequisites/), then
+`npm ci` and `npm run tauri build`.
 
 ## Known limits
 
-- It is made for macOS and only tested there. Tauri also supports Windows and Linux, but nobody
-  has tried StepView on them.
+- It is made and used on macOS. On Windows and Linux it is only tested automatically: the tests
+  run, and the app starts and loads a model. There is no menu bar there, printing goes through a saved
+  PDF, and opening a file from the file manager starts another window.
 - It only shows files; it can't edit them.
 - Dimensions, tolerances and notes stored in STEP files (PMI) are not shown.
 - IGES and the native formats of CAD programs don't open: export STEP from there.
@@ -200,7 +219,7 @@ the system. Use `devbox run build`, not a bare `npm run tauri build` inside `dev
 `devbox run build` writes:
 
 - `src-tauri/target/release/bundle/macos/StepView.app`
-- `src-tauri/target/release/bundle/dmg/StepView_<version>_aarch64.dmg`
+- `src-tauri/target/release/bundle/dmg/StepView_<version>_aarch64.dmg` (releases have a universal one)
 
 The DMG step drives Finder via AppleScript to lay out its window, so the first build asks
 to let your terminal control Finder (System Settings → Privacy & Security → Automation).

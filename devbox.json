@@ -29,6 +29,9 @@
         "npm run test:unit",
         "cargo test --workspace --lib --manifest-path src-tauri/Cargo.toml"
       ],
+      "version": [
+        "node scripts/version.mjs \"$@\""
+      ],
       "inspect": [
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "cargo run --release --manifest-path src-tauri/Cargo.toml -p stepview-loader --example inspect -- \"$@\""
