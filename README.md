@@ -215,7 +215,7 @@ Or with [Devbox](https://www.jetify.com/devbox) (Node 24 + a project-local rustu
 ```sh
 devbox run dev             # = npm run tauri dev
 devbox run build           # release bundle
-devbox run test            # types, page tests, Rust tests; GitHub runs this too
+devbox run test            # types, page tests, Rust tests
 devbox run inspect model.step
 ```
 

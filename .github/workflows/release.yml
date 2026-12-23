@@ -3,29 +3,18 @@ name: Release
 # Publishing a GitHub release makes its tag, and starts this. It builds the app for every
 # system, puts the files on the release, and writes what is new from the commit messages
 # (git-cliff, cliff.toml). Until that is done the release is a pre-release, which installed
-# apps don't look at. Started by hand, or for a pull request that changes how releases are
-# made, it only builds.
+# apps don't look at. Started by hand, it only
+# builds: do that for a change to how releases are made.
 on:
   release:
     types: [published]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/release.yml
-      - cliff.toml
-      - scripts/licences.mjs
-      - scripts/smoke.mjs
-      - scripts/updates.mjs
-      - scripts/version.mjs
-      - src-tauri/release.conf.json
-      - src-tauri/tauri.conf.json
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TAG: ${{ github.event.release.tag_name }}
