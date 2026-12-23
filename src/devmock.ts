@@ -3,7 +3,7 @@
 //   cargo run --release -p stepview-loader --example inspect -- model.step --out dev-payloads/model.stpv
 // then open http://localhost:1420/?payload=/dev-payloads/model.stpv
 // (repeat `payload=` to open several files in tabs, `recent=` to list recent files;
-// `recent=!…` is one that no longer exists).
+// `recent=!…` is one that no longer exists, `part=` to select parts like a link does).
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { MeshOptions } from "./export-mesh";
@@ -24,7 +24,7 @@ export function installDevMock() {
         case "take_pending_files": {
           const p = pending;
           pending = [];
-          return p;
+          return p.map((path) => ({ path, parts: query.getAll("part") }));
         }
         case "open_model": {
           const { path } = args as { path: string };
