@@ -1092,3 +1092,13 @@ button:disabled {
   border-radius: 5px;
   border: 2px solid var(--panel);
 }
+
+/* Updates */
+.updates { width: min(480px, calc(100vw - 40px)); }
+.updates p { margin: 8px 0 0; }
+.updates .notes { max-height: 240px; margin-top: 12px; padding: 8px 10px; overflow: auto; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.updates .check { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.updates .actions { display: flex; gap: 8px; }
+.updates .warn { padding: 8px 10px; background: var(--error); border: 1px solid var(--error-line); border-radius: 6px; }
+/* The toolbar has no room for it. */
+button.update { position: fixed; right: 12px; bottom: 12px; z-index: 5; color: var(--accent); }

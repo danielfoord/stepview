@@ -3,6 +3,7 @@ mod link;
 pub mod print;
 mod recent;
 mod theme;
+mod updates;
 mod watch;
 
 use std::path::{Path, PathBuf};
@@ -12,6 +13,11 @@ use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use link::Request;
+
+/// StepView keeps nothing that a newer version could spoil.
+fn before_update(_: &AppHandle, _: &str) -> Result<(), String> {
+    Ok(())
+}
 
 /// Files the OS asked us to open; the frontend takes them when it is ready.
 struct PendingOpen(Mutex<Vec<Request>>);
@@ -101,6 +107,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
                 true,
                 &[
                     &P::about(app, None, Some(about))?,
+                    &MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?,
                     &P::separator(app)?,
                     &P::services(app, None)?,
                     &P::separator(app)?,
@@ -169,8 +176,10 @@ pub fn run() {
         .manage(PendingOpen(Mutex::new(cli_files())))
         .manage(recent::Recent::default())
         .manage(watch::Watch::default())
+        .manage(updates::Offer::default())
         .setup(|app| {
             theme::init(app.handle());
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             recent::init(app.handle());
             watch::run(app.handle().clone());
             Ok(())
@@ -191,12 +200,16 @@ pub fn run() {
             recent::recent_files,
             recent::clear_recent_files,
             watch::unwatch,
-            theme::set_theme
+            theme::set_theme,
+            updates::about_updates,
+            updates::set_auto_update,
+            updates::check_update,
+            updates::install_update
         ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu).on_menu_event(|app, event| match event.id().0.as_str() {
-        "open" | "export-image" | "export-mesh" | "print" | "close-tab" | "find" | "reload" | "theme-system" | "theme-light" | "theme-dark" => {
+        "open" | "export-image" | "export-mesh" | "print" | "close-tab" | "find" | "reload" | "updates" | "theme-system" | "theme-light" | "theme-dark" => {
             let _ = app.emit("menu", event.id().0.as_str());
         }
         "close-window" => {

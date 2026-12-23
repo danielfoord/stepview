@@ -8,3 +8,5 @@ dev-payloads/
 .devbox/
 .rustup/
 LICENSES.txt
+*.key
+*.key.pub

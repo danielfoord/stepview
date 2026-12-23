@@ -14,7 +14,7 @@ AP242) and STL, OBJ and 3MF meshes. Built with Rust, Tauri 2 and three.js.
   from STEP files.
 - Take along: PNG images, pages to print or save as PDF, meshes as STL, OBJ or GLB.
 
-Files stay on your computer: StepView sends nothing anywhere.
+Files stay on your computer: StepView sends them nowhere. It only asks GitHub whether there is [a new version](#updates).
 
 ## Install
 
@@ -33,6 +33,12 @@ The files are not signed by a registered developer, so the first start needs you
 
 `SHA256SUMS` in each release has the checksums. `LICENSES.txt`, installed with the app, has the licences of
 everything in it.
+
+### Updates
+
+StepView looks for a new version on GitHub when it starts and then once a day, and shows a button when there is one. It installs nothing until you say so. It then restarts, which closes your open tabs. For that look, it asks GitHub for one public file, which tells GitHub your address on the internet and nothing else. To turn it off, choose StepView ▸ Check for Updates… on macOS, or the button for an update elsewhere, and untick it there.
+
+An update is only installed if it is signed with StepView's own key. On Linux, a `.deb` or `.rpm` asks for your password.
 
 ### Build it yourself
 
