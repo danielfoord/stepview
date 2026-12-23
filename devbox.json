@@ -39,6 +39,9 @@
       "update-key": [
         "node scripts/updates.mjs key"
       ],
+      "update-password": [
+        "node scripts/updates.mjs password"
+      ],
       "inspect": [
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "cargo run --release --manifest-path src-tauri/Cargo.toml -p stepview-loader --example inspect -- \"$@\""
