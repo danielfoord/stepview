@@ -226,6 +226,7 @@ function activate(tab: Tab | null) {
   }
   $("#tree-empty").hidden = !!tab;
   $("#empty").hidden = !!tab;
+  $("#viewport").classList.toggle("has-model", !!tab);
   syncToolbar();
   syncSearch();
   syncExplode();

@@ -33,8 +33,6 @@
   --on-line: #5aa9f0;
   --on-text: #cfe7ff;
 
-  --card: rgba(20, 23, 30, 0.45);
-  --card-line: #3c4556;
   --floating: rgba(26, 30, 39, 0.94);
   --scrim: rgba(14, 16, 21, 0.55);
   --shadow: rgba(0, 0, 0, 0.4);
@@ -101,8 +99,6 @@
   --on-line: #1f66ae;
   --on-text: #0e2440;
 
-  --card: rgba(255, 255, 255, 0.6);
-  --card-line: #a9b4c5;
   --floating: rgba(255, 255, 255, 0.95);
   --scrim: rgba(60, 72, 92, 0.35);
   --shadow: rgba(30, 45, 70, 0.22);
@@ -466,6 +462,8 @@ main {
   position: relative;
   flex: 1;
   min-width: 0;
+}
+#viewport.has-model {
   background:
     radial-gradient(ellipse at 50% 35%, var(--view-1) 0%, var(--view-2) 45%, var(--view-3) 100%);
 }
@@ -743,40 +741,52 @@ main {
   pointer-events: none;
 }
 .empty-card {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   min-height: 0;
   overflow: auto;
-  padding: clamp(12px, 4vh, 36px) clamp(12px, 3vw, 48px);
-  border: 1.5px dashed var(--card-line);
-  border-radius: 16px;
-  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
   pointer-events: auto;
 }
-.empty-card svg {
-  width: 56px;
-  height: 56px;
-  color: var(--accent);
-  opacity: 0.85;
+.empty-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.empty-top svg {
+  width: 52px;
+  height: 58px;
+}
+.empty-top div {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .empty-card h1 {
+  margin: 0;
+  font-family: var(--archivo);
+  font-stretch: 112%;
   font-size: 18px;
-  font-weight: 600;
-  margin: 12px 0 6px;
+  font-weight: 800;
 }
 .empty-card p {
-  margin: 6px 0;
+  margin: 2px 0 0;
+}
+.empty-card > p {
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--line);
+}
+.empty-card a {
+  color: inherit;
+}
+.empty-card a:focus-visible {
+  outline-color: var(--on-brand);
 }
 .recent {
-  display: flex;
-  flex-direction: column;
-  width: 420px;
-  max-width: 100%;
-  min-height: 90px;
-  margin: 12px 0;
-  text-align: left;
+  padding: 4px 6px 6px;
 }
 .recent-head {
   display: flex;
@@ -798,6 +808,12 @@ main {
   gap: 12px;
   border-color: transparent;
 }
+.recent li button:hover {
+  background: var(--hover);
+}
+.recent li button:focus-visible {
+  outline-offset: -2px;
+}
 .recent-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -812,9 +828,6 @@ main {
   white-space: nowrap;
   color: var(--muted);
   font-size: 11px;
-}
-.empty-card a {
-  color: var(--accent);
 }
 
 .drop {
