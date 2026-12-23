@@ -36,6 +36,8 @@ export interface SceneNode {
   visible: boolean;
   /** Index into `ModelHeader.products`. */
   product?: number;
+  /** `TreeData.occurrence`. */
+  occurrence?: string;
 }
 
 export interface MeshInfo {
@@ -274,7 +276,7 @@ export class Viewer {
     const closed: ClosedBody[] = [];
     let nextId = 0;
     const build = (t: TreeData, parent: SceneNode | null): SceneNode => {
-      const node: SceneNode = { id: nextId++, name: t.name, parent, children: [], meshes: [], visible: true, product: t.product };
+      const node: SceneNode = { id: nextId++, name: t.name, parent, children: [], meshes: [], visible: true, product: t.product, occurrence: t.occurrence };
       const makeMesh = (inst: TreeData["instances"][number], owner: SceneNode) => {
         const sg = shellGeo[inst.shell];
         if (!sg) return;

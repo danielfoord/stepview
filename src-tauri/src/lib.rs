@@ -1,3 +1,4 @@
+mod boardview;
 mod export;
 mod link;
 pub mod print;
@@ -192,6 +193,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_model,
+            boardview::board_of,
+            boardview::show_board,
             take_pending_files,
             export::export_image,
             export::export_mesh,

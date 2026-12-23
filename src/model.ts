@@ -44,6 +44,8 @@ export interface TreeData {
   instances: InstanceData[];
   /** Index into `ModelHeader.products`. */
   product?: number;
+  /** What the assembly calls this one of the product, such as J1 on a circuit board. */
+  occurrence?: string;
 }
 
 export interface ModelHeader {

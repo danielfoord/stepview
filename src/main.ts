@@ -20,6 +20,7 @@ import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
 import { shortcutText } from "./shortcuts";
 import { type MenuTarget, TreeMenu } from "./tree-menu";
+import { referencesOf } from "./boardview";
 import { offerUpdates } from "./updates";
 import { matchTrees } from "./tree-match";
 import { labelOf, named } from "./tree-search";
@@ -86,6 +87,8 @@ interface Tab {
   again: boolean;
   /** Parts to select once it is loaded. */
   parts: string[];
+  /** The KiCad board that it is the STEP file of. */
+  board: string | null;
 }
 
 /** Mirrors `Request` in `src-tauri/src/link.rs`. */
@@ -152,6 +155,7 @@ function addTab(path: string): Tab {
     quiet: false,
     again: false,
     parts: [],
+    board: null,
   };
   el.addEventListener("mousedown", (e) => {
     if (e.button === 1) e.preventDefault(); // no autoscroll on middle click
@@ -326,6 +330,7 @@ async function load(tab: Tab) {
     if (active === tab) activate(tab);
     else renderTabs();
     showParts(tab);
+    void findBoard(tab);
     if (old) viewer.dispose(old);
     if (tab.quiet) toast(`${tab.name} changed on disk and was reloaded.`);
     if (decoded.header.failedShells > 0) {
@@ -664,6 +669,15 @@ function renderSelection(nodes: SceneNode[], mesh: THREE.Mesh | null) {
     b.addEventListener("click", fn);
     actions.append(b);
   }
+  const references = active?.board ? referencesOf(nodes) : [];
+  if (references.length) {
+    const b = document.createElement("button");
+    b.className = "ghost small";
+    b.textContent = "Open in BoardView";
+    b.title = `Show ${references.join(", ")} on the circuit board`;
+    b.addEventListener("click", () => showBoard(references));
+    actions.append(b);
+  }
   const table = propsTable([
     ["Path", path.join(" › ") || null],
     ["Instances", meshes.length > 1 ? meshes.length : null],
@@ -694,6 +708,30 @@ viewer.onSelect = (nodes, mesh) => {
   }
   renderSelection(nodes, mesh);
 };
+
+// --------------------------------------------------------- circuit boards
+
+/** Asks for the board of a STEP file. It can come and go while the file is open. */
+async function findBoard(tab: Tab) {
+  if (isMeshTab(tab)) return;
+  const board = await invoke<string | null>("board_of", { path: tab.path });
+  if (tab.closed || board === tab.board) return;
+  tab.board = board;
+  if (tab !== active) return;
+  syncToolbar();
+  renderSelection(tab.selNodes, tab.selMesh);
+}
+
+async function showBoard(parts: string[]) {
+  if (!active) return;
+  try {
+    await invoke("show_board", { path: active.path, parts });
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), true);
+  }
+}
+$("#btn-board").addEventListener("click", () => showBoard(referencesOf(active?.selNodes ?? [])));
+window.addEventListener("focus", () => active?.scene && void findBoard(active));
 
 // ------------------------------------------------------------------- theme
 
@@ -884,6 +922,9 @@ function syncToolbar() {
   stopPickingPlane();
   $<HTMLButtonElement>("#btn-export").disabled = !active?.scene;
   syncMeshButton();
+  const board = $("#btn-board");
+  board.hidden = !active?.scene || !active.board;
+  board.title = active?.board ? `Open ${active.board.split(/[\\/]/).pop()}, with the selected parts` : "";
   const sel = $<HTMLSelectElement>("#sel-quality");
   if (active) sel.value = active.quality;
   // Quality changes reload the current file, so wait until it has loaded.
