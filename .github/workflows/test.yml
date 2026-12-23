@@ -1,7 +1,8 @@
 name: Test
 
-# One quick job. macOS and Windows are only tested and built for a release (release.yml), because every change waited
-# for their machines. `devbox run test` before a push covers macOS, and has the checks of the style as well.
+# A pull request gets one quick job, on Linux. macOS and Windows have their turn every Monday, or when this is started
+# by hand, and before a release is built (release.yml): GitHub has few of those machines, and every change waited for
+# them. `devbox run test` before a push covers macOS.
 on:
   pull_request:
     paths-ignore:
@@ -15,18 +16,25 @@ on:
     paths:
       - .github/workflows/test.yml
       - src-tauri/Cargo.lock
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 # A newer push replaces the run of the older one.
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest", "windows-latest"]' || '["ubuntu-22.04"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +48,8 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - run: npm ci
       - run: npm run build
       - run: npm run test:unit
