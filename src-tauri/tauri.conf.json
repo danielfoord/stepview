@@ -26,7 +26,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ4Mjc5ODNENkI1QTA3RjAKUldUd0IxcHJQWmduMk40KytqRVFFYkxkWG1JRmFQWDFjdEwrUlk0Z09hN0pZRjRRdHp0dzRONkMK",
       "endpoints": ["https://github.com/danielfoord/stepview/releases/latest/download/latest.json"],
       "requireSignedVersion": true
     }
