@@ -1,6 +1,54 @@
 {
   "lockfile_version": "1",
   "packages": {
+    "git-cliff@2.13.1": {
+      "last_modified": "2026-09-01T09:24:39Z",
+      "resolved": "github:NixOS/nixpkgs/f0e996ff59c7624eba9db8972e8f1623a69d3b83#git-cliff",
+      "source": "devbox-search",
+      "version": "2.13.1",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/niqi6qhjnm4ycaxl1r3wm04mayd0wc10-git-cliff-2.13.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/niqi6qhjnm4ycaxl1r3wm04mayd0wc10-git-cliff-2.13.1"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/abvydgp9isl4h8gz3f4r1mwd0hn562i8-git-cliff-2.13.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/abvydgp9isl4h8gz3f4r1mwd0hn562i8-git-cliff-2.13.1"
+        },
+        "x86_64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/655s0jga2a8a2721ivjkxy367qc15j1n-git-cliff-2.13.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/655s0jga2a8a2721ivjkxy367qc15j1n-git-cliff-2.13.1"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/hr9gvfpl4rycjrx75p887nx4q7v9iqx2-git-cliff-2.13.1",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/hr9gvfpl4rycjrx75p887nx4q7v9iqx2-git-cliff-2.13.1"
+        }
+      }
+    },
     "github:NixOS/nixpkgs/nixpkgs-unstable": {
       "last_modified": "2026-12-17T07:46:21Z",
       "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581&narHash=sha256-HMxPvn%2BE8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A%3D"

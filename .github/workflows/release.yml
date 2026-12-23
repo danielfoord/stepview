@@ -1,15 +1,18 @@
 name: Release
 
-# A tag such as v0.2.0 makes a draft release with the app for every system. Nothing is
-# public until someone publishes the draft. Started by hand, or for a pull request that
-# changes how releases are made, it only builds.
+# Publishing a GitHub release makes its tag, and starts this. It builds the app for every
+# system, puts the files on the release, and writes what is new from the commit messages
+# (git-cliff, cliff.toml). Until that is done the release is a pre-release, which installed
+# apps don't look at. Started by hand, or for a pull request that changes how releases are
+# made, it only builds.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - cliff.toml
       - scripts/licences.mjs
       - scripts/smoke.mjs
       - scripts/updates.mjs
@@ -24,26 +27,53 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  TAG: ${{ github.event.release.tag_name }}
+
 jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
+      # Not the latest release before it has its files: installed apps would find nothing there.
+      - if: github.event_name == 'release'
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every tag: what is new counts from the release before.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      # A tag that doesn't match stops here, before anything is built.
+      # A release that doesn't match stops here, before anything is built.
       - run: node scripts/version.mjs --check "$TAG"
-        env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-      # Nor does one that installed apps couldn't update to.
-      - if: github.ref_type == 'tag'
-        run: node scripts/updates.mjs check
+      - if: github.event_name == 'release'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || { echo "error: $TAG isn't on main"; exit 1; }
+          node scripts/updates.mjs check
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      # The same version as in devbox.json.
+      - run: |
+          curl -fsSL --retry 3 -o cliff.tar.gz "https://github.com/orhun/git-cliff/releases/download/v$VERSION/git-cliff-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  cliff.tar.gz" | sha256sum --check
+          tar xzf cliff.tar.gz --strip-components=1 "git-cliff-$VERSION/git-cliff"
+          ./git-cliff "$RANGE" --strip header --output changes.md
+          tee -a "$GITHUB_STEP_SUMMARY" < changes.md
+        env:
+          VERSION: 2.13.1
+          SHA256: 9a1263f24e59a2f508c7b3d3283c9dea94a8bf697f96dbc18cc783cac6284546
+          RANGE: ${{ github.event_name == 'release' && '--latest' || '--unreleased' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changes
+          path: changes.md
+          retention-days: 7
 
   build:
     needs: version
@@ -109,8 +139,8 @@ jobs:
             [ -f "$file.sig" ] || { echo "error: $file isn't signed"; exit 1; }
           done
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - if: runner.os == 'macOS'
         run: scripts/check-macos-links.sh "$OUT/stepview"
       - name: Start the app and load a model
@@ -133,8 +163,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  draft:
-    if: github.ref_type == 'tag'
+  publish:
+    if: github.event_name == 'release'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -152,11 +182,23 @@ jobs:
           pattern: release-*
           path: release
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: changes
+      # Its last command makes the release the latest one, which installed apps then offer.
       - run: |
-          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body | node scripts/updates.mjs list "$TAG" release
+          node scripts/updates.mjs list "$TAG" release < changes.md
           (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
-          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "StepView ${TAG#v}"
+          gh release upload "$TAG" release/* --clobber
+          gh release view "$TAG" --json body --jq '.body | select(. != "") + "\n"' > notes.md
+          cat changes.md >> notes.md
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release edit "$TAG" --notes-file notes.md --prerelease=false --latest
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          # Whether it was published as one.
+          PRERELEASE: ${{ github.event.release.prerelease }}

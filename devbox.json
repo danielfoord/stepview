@@ -2,7 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.23.0/.schema/devbox.schema.json",
   "packages": [
     "nodejs@24",
-    "rustup@latest"
+    "rustup@latest",
+    "git-cliff@2.13.1"
   ],
   "env": {
     "RUSTUP_HOME": "$DEVBOX_PROJECT_ROOT/.rustup"
@@ -31,6 +32,9 @@
       ],
       "version": [
         "node scripts/version.mjs \"$@\""
+      ],
+      "changelog": [
+        "git-cliff --unreleased --strip header"
       ],
       "update-key": [
         "node scripts/updates.mjs key"
