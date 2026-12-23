@@ -221,3 +221,9 @@ crates (Apache-2.0), wired in with `[patch.crates-io]`; search for `stepview pat
   NaN geometry and dropped faces. They are now clamped by exact knot insertion.
 - **truck-geotrait** – curve subdivision was bounded only by depth (2^100 segments),
   so bad input could hang tessellation forever. It now has a split budget and a NaN guard.
+
+## Licence
+
+StepView is under the [MIT licence](LICENSE). The patched crates in `src-tauri/vendor/` stay
+under the Apache License 2.0, each with a copy of it; [their README](src-tauri/vendor/README.md)
+lists the changes.

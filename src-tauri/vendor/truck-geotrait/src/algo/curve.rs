@@ -1,3 +1,5 @@
+// Modified for StepView: search for "stepview patch".
+
 use super::*;
 
 /// Divides the domain into equal parts, examines all the values, and returns `t` such that `curve.subs(t)` is closest to `point`.

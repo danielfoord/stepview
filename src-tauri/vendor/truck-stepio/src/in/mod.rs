@@ -1,3 +1,5 @@
+// Modified for StepView: search for "stepview patch".
+
 #![allow(missing_docs, unused_qualifications)]
 
 /// re-export [`ruststep`](https://docs.rs/ruststep/latest/ruststep/)
