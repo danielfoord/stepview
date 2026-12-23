@@ -1,0 +1,42 @@
+# Contributing
+
+Bug reports, ideas and pull requests are welcome. For anything bigger than a fix, open an
+issue first, so that we can agree on the approach before you put work into it.
+
+## Reporting a bug
+
+Say what you did, what you expected and what happened, with your macOS version. If a file
+doesn't open or looks wrong, attach it, or a smaller one that shows the same problem. Issues
+are public: don't attach files that you may not share. `devbox run inspect model.step` prints
+what StepView makes of a file, which often helps when you can't share it.
+
+Security problems: see [SECURITY.md](SECURITY.md).
+
+## Set-up
+
+You need macOS with the Xcode command line tools and [Devbox](https://www.jetify.com/devbox),
+which brings the right versions of Node and Rust.
+
+```sh
+git clone https://github.com/danielfoord/stepview.git
+cd stepview
+devbox run test     # the first run also installs everything
+devbox run dev      # the app, reloading as you edit
+```
+
+The [README](README.md#development) has the ways to look at a model without the app window and a
+map of the source.
+
+## Pull requests
+
+- Branch off `main`, and keep to one change per pull request.
+- Run `devbox run test` before you push. GitHub runs the same command.
+- Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
+- For changes to the interface, add screenshots in the light and the dark theme.
+- Colours are variables at the top of `src/styles.css`; a test fails on any other.
+- Titles follow [Conventional Commits](https://www.conventionalcommits.org), such as
+  `feat: export the parts list` or `fix: keep the zoom when a file reloads`. Pull requests are
+  squashed, so the title becomes the commit.
+- Only add model files that you made yourself or that may be redistributed, and keep them small.
+
+By contributing you agree that your work is under the [MIT licence](LICENSE) of the project.

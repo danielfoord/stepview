@@ -1,23 +1,49 @@
 # StepView
 
-A desktop viewer for STEP (ISO 10303-21: AP203 / AP214 / AP242) CAD files and STL,
-OBJ and 3MF meshes, built with Rust + Tauri 2 and a three.js frontend.
+A fast viewer for CAD files on macOS. It opens STEP files (`.step`, `.stp`: AP203, AP214 and
+AP242) and STL, OBJ and 3MF meshes. Built with Rust, Tauri 2 and three.js.
 
-- Rust parses the STEP file, resolves the assembly tree (placements, instancing,
-  product names, colours, units) and tessellates the B-rep in parallel.
-- STL (binary or ASCII), OBJ and 3MF files are welded into shared vertices, with smooth normals
-  inside surfaces and hard normals plus edge lines where faces meet at more than 30°.
-  Each `solid` of an ASCII file is a part in the tree. STL has no units, so sizes
-  show as plain numbers. The quality setting does not apply to meshes.
-- OBJ: a part per object, or per group if the file has at most one object. Colours come from the
-  vertices or from the `.mtl` file next to it. No units either. Textures are not shown.
-- 3MF: units, assemblies, material names, part numbers and colours are read, also from files that
-  keep each object in a model of its own. Textures, beam lattices, slices and the settings that
-  slicers add are not.
-- The mesh is shipped to the webview as one binary buffer (no JSON number arrays)
-  and rendered with three.js using shared geometry per unique body.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/stepview-dark.png">
+  <img alt="StepView showing an assembly, with the model tree on the left and its properties on the right" src="docs/stepview-light.png">
+</picture>
 
-Features: model tree with show/hide/isolate, click-to-select with properties,
+- Look: model tree, search, section planes, exploded view, wireframe and X-ray, view cube, tabs.
+- Measure: distances, angles, diameters, volume, area and centroid.
+- Check: gaps and other faults in meshes for 3D printing; part numbers, materials and densities
+  from STEP files.
+- Take along: PNG images, pages to print or save as PDF, meshes as STL, OBJ or GLB.
+
+Files stay on your computer: StepView sends nothing anywhere.
+
+## Install
+
+There is no download yet; build it yourself. You need macOS 11 or later, the Xcode command line
+tools (`xcode-select --install`) and [Devbox](https://www.jetify.com/devbox), which brings the
+right versions of Node and Rust.
+
+```sh
+git clone https://github.com/danielfoord/stepview.git
+cd stepview
+CI=true devbox run build
+open src-tauri/target/release/bundle/macos
+```
+
+Then drag StepView to Applications. An app you built yourself opens without a warning.
+
+## Known limits
+
+- It is made for macOS and only tested there. Tauri also supports Windows and Linux, but nobody
+  has tried StepView on them.
+- It only shows files; it can't edit them.
+- Dimensions, tolerances and notes stored in STEP files (PMI) are not shown.
+- IGES and the native formats of CAD programs don't open: export STEP from there.
+- Faces of a STEP file that can't be meshed are left out and counted under "Failed faces". Please report such
+  files if you may share them.
+
+## Features
+
+Model tree with show/hide/isolate, click-to-select with properties,
 shaded/edges/wireframe/X-ray modes, section planes, ortho/perspective, standard views,
 drag & drop, ⌘O, "Open With…" / CLI file arguments, draft/normal/fine tessellation.
 
@@ -116,7 +142,34 @@ section, visibility, selection, tree and quality; a new tab starts with the sett
 use when it was opened. Opening a file that is already open switches to its tab. Files
 load one at a time, in the order they were opened.
 
-## Run
+## Keyboard
+
+`F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `W` wireframe, `X` X-ray,
+`S` section, `P` ortho, `G` grid, `H` hide selected, `⇧H` show all, `I` isolate,
+`Esc` deselect. Right-click a tree row for its menu.
+
+Tabs: `⌘W` close (`⇧⌘W` closes the window), `⌃Tab` / `⌃⇧Tab` or `⌘⇧]` / `⌘⇧[` next /
+previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab to close it.
+
+## How it works
+
+- Rust parses the STEP file, resolves the assembly tree (placements, instancing,
+  product names, colours, units) and tessellates the B-rep in parallel.
+- STL (binary or ASCII), OBJ and 3MF files are welded into shared vertices, with smooth normals
+  inside surfaces and hard normals plus edge lines where faces meet at more than 30°.
+  Each `solid` of an ASCII file is a part in the tree. STL has no units, so sizes
+  show as plain numbers. The quality setting does not apply to meshes.
+- OBJ: a part per object, or per group if the file has at most one object. Colours come from the
+  vertices or from the `.mtl` file next to it. No units either. Textures are not shown.
+- 3MF: units, assemblies, material names, part numbers and colours are read, also from files that
+  keep each object in a model of its own. Textures, beam lattices, slices and the settings that
+  slicers add are not.
+- The mesh is shipped to the webview as one binary buffer (no JSON number arrays)
+  and rendered with three.js using shared geometry per unique body.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute.
 
 ```sh
 npm install
@@ -132,7 +185,7 @@ Or with [Devbox](https://www.jetify.com/devbox) (Node 24 + a project-local rustu
 ```sh
 devbox run dev             # = npm run tauri dev
 devbox run build           # release bundle
-devbox run test            # tsc + Rust unit tests
+devbox run test            # types, page tests, Rust tests; GitHub runs this too
 devbox run inspect model.step
 ```
 
@@ -142,7 +195,7 @@ don't link Nix store libraries and the bundled app runs on other Macs. `devbox r
 then runs `scripts/check-macos-links.sh`, which fails if the binary links anything outside
 the system. Use `devbox run build`, not a bare `npm run tauri build` inside `devbox shell`.
 
-## macOS package
+### macOS package
 
 `devbox run build` writes:
 
@@ -160,14 +213,7 @@ right-click → Open, or allow it under System Settings → Privacy & Security. 
 that opens with no warning, sign with a Developer ID certificate and notarize (see
 Tauri's macOS signing guide).
 
-Keyboard: `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `W` wireframe, `X` X-ray,
-`S` section, `P` ortho, `G` grid, `H` hide selected, `⇧H` show all, `I` isolate,
-`Esc` deselect. Right-click a tree row for its menu.
-
-Tabs: `⌘W` close (`⇧⌘W` closes the window), `⌃Tab` / `⌃⇧Tab` or `⌘⇧]` / `⌘⇧[` next /
-previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab to close it.
-
-## Headless check
+### Without the app window
 
 ```sh
 cd src-tauri
@@ -179,7 +225,7 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 `http://localhost:1420/?payload=/dev-payloads/x.stpv` previews it with mocked IPC
 (`src/devmock.ts`, dev builds only). Repeat `payload=` to open several in tabs.
 
-## Layout
+### Layout
 
 | Path | What |
 | --- | --- |
@@ -212,7 +258,7 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 | `src/explode.ts` | Exploded view: what moves together, and where to (unit tested) |
 | `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
 
-## Patched dependencies
+### Patched dependencies
 
 `src-tauri/vendor/` holds two patched copies of [truck](https://github.com/ricosjp/truck)
 crates (Apache-2.0), wired in with `[patch.crates-io]`; search for `stepview patch`:
