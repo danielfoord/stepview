@@ -27,11 +27,11 @@
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "npx tsc --noEmit",
         "npm run test:unit",
-        "cargo test --lib --manifest-path src-tauri/Cargo.toml"
+        "cargo test --workspace --lib --manifest-path src-tauri/Cargo.toml"
       ],
       "inspect": [
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
-        "cargo run --release --manifest-path src-tauri/Cargo.toml --example inspect -- \"$@\""
+        "cargo run --release --manifest-path src-tauri/Cargo.toml -p stepview-loader --example inspect -- \"$@\""
       ]
     }
   }

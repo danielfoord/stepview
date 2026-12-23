@@ -17,6 +17,6 @@ test("the dialog, the app and the system agree on the extensions", () => {
   const all = dialogFilters()[0].extensions;
   const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
   assert.deepEqual([...all].sort(), conf.bundle.fileAssociations.flatMap((a: { ext: string[] }) => a.ext).sort());
-  const rust = readFileSync("src-tauri/src/lib.rs", "utf8").match(/fn is_model[^}]*Some\(([^)]*)\)/)![1];
+  const rust = readFileSync("src-tauri/loader/src/lib.rs", "utf8").match(/fn is_model[^}]*Some\(([^)]*)\)/)![1];
   assert.deepEqual([...rust.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort(), [...new Set(all.map((e) => e.toLowerCase()))].sort());
 });

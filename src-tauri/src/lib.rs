@@ -1,47 +1,17 @@
 mod export;
-pub mod mass;
-pub mod mesh;
-pub mod obj;
 pub mod print;
 mod recent;
-pub mod step;
-pub mod stl;
 mod theme;
-pub mod threemf;
 mod watch;
-pub mod weld;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use stepview_loader::{is_model, load_model, step};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Files the OS asked us to open; the frontend takes them when it is ready.
 struct PendingOpen(Mutex<Vec<String>>);
-
-fn extension(p: &Path) -> Option<String> {
-    p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
-}
-
-/// A file this viewer opens. Mirrored in src/formats.ts.
-fn is_model(p: &Path) -> bool {
-    matches!(extension(p).as_deref(), Some("step" | "stp" | "stl" | "obj" | "3mf"))
-}
-
-/// Loads a model file, by its extension. `quality` applies to STEP tessellation
-/// only; the other formats are meshes already.
-pub fn load_model(
-    path: &Path,
-    quality: step::Quality,
-    progress: &(dyn Fn(step::Progress) + Sync),
-) -> Result<step::Model, String> {
-    match extension(path).as_deref() {
-        Some("stl") => stl::load(path, progress),
-        Some("obj") => obj::load(path, progress),
-        Some("3mf") => threemf::load(path, progress),
-        _ => step::load(path, quality, progress),
-    }
-}
 
 /// Loads a model file, returning the packed binary model. `reload` is for a
 /// file that is open already.

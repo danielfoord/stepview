@@ -171,8 +171,8 @@ previous, `⌘1`–`⌘8` go to a tab, `⌘9` the last one. Middle-click a tab t
 
 ```sh
 cd src-tauri
-cargo run --release --example inspect -- model.step|stl|obj|3mf [draft|normal|fine] [--out payload.stpv]
-STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-face diagnostics
+cargo run --release -p stepview-loader --example inspect -- model.step|stl|obj|3mf [draft|normal|fine] [--out payload.stpv]
+STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- model.step   # per-face diagnostics
 ```
 
 `--out` writes the payload the UI receives. With `npm run dev` open in a normal browser,
@@ -183,27 +183,28 @@ STEPVIEW_TRACE=1 cargo run --release --example inspect -- model.step   # per-fac
 
 | Path | What |
 | --- | --- |
-| `src-tauri/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
-| `src-tauri/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
-| `src-tauri/src/step/meta.rs`, `src/metadata.ts` | Product data, materials, properties and layers from STEP files; how they are listed |
-| `src-tauri/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
-| `src-tauri/src/step/pack.rs` | Binary payload format |
-| `src-tauri/src/stl.rs` | STL parser (binary / ASCII) |
-| `src-tauri/src/obj.rs`, `src-tauri/src/threemf.rs` | OBJ (with materials) and 3MF parsers |
-| `src-tauri/src/weld.rs` | Mesh welding, normals, crease edges and colours, for all mesh formats |
+| `src-tauri/loader/src/step/mod.rs` | Load pipeline: parse → structure → tessellate |
+| `src-tauri/loader/src/step/graph.rs` | STEP graph walker: assemblies, transforms, names, colours, units |
+| `src-tauri/loader/src/step/meta.rs`, `src/metadata.ts` | Product data, materials, properties and layers from STEP files; how they are listed |
+| `src-tauri/loader/src/step/surface.rs` | Exact plane / cylinder / cone / sphere / torus under each face |
+| `src-tauri/loader/src/step/pack.rs` | Binary payload format |
+| `src-tauri/loader/src/stl.rs` | STL parser (binary / ASCII) |
+| `src-tauri/loader/src/obj.rs`, `src-tauri/loader/src/threemf.rs` | OBJ (with materials) and 3MF parsers |
+| `src-tauri/loader/src/weld.rs` | Mesh welding, normals, crease edges and colours, for all mesh formats |
 | `src/formats.ts` | The formats and their extensions, for the page |
 | `src/theme.ts`, `src-tauri/src/theme.rs` | Theme setting; colours are variables in `src/styles.css` |
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
-| `src-tauri/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body, and the mesh check; totals of placed bodies |
-| `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), dispatch by format, macOS menu |
+| `src-tauri/loader/src/mass.rs`, `src/mass.ts` | Volume, area and centroid per body, and the mesh check; totals of placed bodies |
+| `src-tauri/src/lib.rs` | Tauri commands (`open_model`, `take_pending_files`), macOS menu |
+| `src-tauri/loader/src/lib.rs` | The loader, a crate without Tauri that other apps can use: dispatch by format |
 | `src/mesh-check.ts` | Adds up what the mesh check found (the check itself is in `mass.rs`) |
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
 | `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialogs and writing |
 | `src/page.ts`, `src/pdf.ts`, `src/print.ts`, `src-tauri/src/print.rs` | Printing: page layout, PDF writer, drawing and preview, the system's print dialog |
-| `src/export-mesh.ts`, `src-tauri/src/mesh.rs` | Mesh export: options; STL, OBJ and GLB writers |
+| `src/export-mesh.ts`, `src-tauri/loader/src/mesh.rs` | Mesh export: options; STL, OBJ and GLB writers |
 | `src/view-cube.ts` | Orientation cube |
 | `src/measure.ts`, `src/measure-math.ts` | Measure tool: snapping and overlay; geometry (unit tested) |
 | `src/tree-search.ts` | Finding tree nodes by name (unit tested) |

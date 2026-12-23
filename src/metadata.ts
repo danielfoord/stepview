@@ -1,4 +1,4 @@
-// What a STEP file says about a part besides its shape. Read by `src-tauri/src/step/meta.rs`.
+// What a STEP file says about a part besides its shape. Read by `src-tauri/loader/src/step/meta.rs`.
 
 export interface Property {
   kind: "material" | "user" | "validation";

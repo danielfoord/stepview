@@ -1,4 +1,4 @@
-// Decodes the binary payload produced by `src-tauri/src/step/pack.rs`.
+// Decodes the binary payload produced by `src-tauri/loader/src/step/pack.rs`.
 
 import type { Mass } from "./mass";
 import type { ModelFormat } from "./formats";

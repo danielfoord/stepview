@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 type V = THREE.Vector3;
 
-/** The analytic surface of a face. Mirrors `src-tauri/src/step/surface.rs`. */
+/** The analytic surface of a face. Mirrors `src-tauri/loader/src/step/surface.rs`. */
 export type FaceGeom =
   | { kind: "plane"; point: V; normal: V }
   | { kind: "cylinder"; point: V; axis: V; radius: number }

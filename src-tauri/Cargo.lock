@@ -3091,14 +3091,23 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-pdf-kit",
+ "serde",
+ "serde_json",
+ "stepview-loader",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "stepview-loader"
+version = "0.1.0"
+dependencies = [
  "quick-xml",
  "rayon",
  "ruststep",
  "serde",
  "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
  "truck-meshalgo",
  "truck-stepio",
  "truck-topology",

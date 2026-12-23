@@ -1,6 +1,6 @@
 // What may be wrong with a mesh, added up over bodies.
 
-/** Per body. Mirrors `Check` in `src-tauri/src/mass.rs`. */
+/** Per body. Mirrors `Check` in `src-tauri/loader/src/mass.rs`. */
 export interface Check {
   /** Connected pieces of surface. */
   shells: number;

@@ -1,8 +1,8 @@
 //! Saving an image of the view, a page with it, or a mesh of the model. The user picks the file
 //! in a dialog opened here, so the page never decides where anything is written.
 
-use crate::mesh::{self, Format, Selection, Written};
-use crate::step::{Progress, Quality};
+use stepview_loader::mesh::{self, Format, Selection, Written};
+use stepview_loader::step::{Progress, Quality};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::ipc::{InvokeBody, Request};
@@ -129,7 +129,7 @@ pub async fn export_mesh(window: tauri::WebviewWindow, path: String, name: Strin
 }
 
 fn convert(source: &Path, target: &Path, options: MeshOptions, progress: &(dyn Fn(Progress) + Sync)) -> Result<MeshExport, String> {
-    let mut model = crate::load_model(source, Quality::parse(Some(&options.quality)), progress)?;
+    let mut model = stepview_loader::load_model(source, Quality::parse(Some(&options.quality)), progress)?;
     if model.units.is_none() {
         model.units = options.units;
     }
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn exports_a_mesh_at_the_chosen_quality() {
         let d = dir("export-mesh");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/hollow-box-and-rod.step");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("loader/tests/data/hollow-box-and-rod.step");
         let run = |quality: &str, format: &str| {
             let options = serde_json::json!({ "format": format, "quality": quality, "separate": false, "bodies": [0, 1, 2], "total": 3 });
             let target = d.join(format!("{quality}.{format}"));
@@ -216,7 +216,7 @@ mod tests {
             let options = serde_json::json!({ "format": "stl", "quality": "normal", "separate": false, "bodies": [0], "total": 1, "units": units });
             let target = d.join(format!("{units:?}.stl"));
             convert(source, &target, serde_json::from_value(options).unwrap(), &|_| {}).unwrap();
-            crate::load_model(&target, Quality::Normal, &|_| {}).unwrap().shells[0].1.as_ref().unwrap().bbox
+            stepview_loader::load_model(&target, Quality::Normal, &|_| {}).unwrap().shells[0].1.as_ref().unwrap().bbox
         };
         let source = d.join("source.stl");
         std::fs::write(&source, "solid s\nfacet\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 2 3\nendloop\nendfacet\nendsolid").unwrap();

@@ -1,6 +1,6 @@
 // Browser preview (dev only): fakes the Tauri backend so the UI runs in a
 // normal browser. Generate a payload with
-//   cargo run --release --example inspect -- model.step --out dev-payloads/model.stpv
+//   cargo run --release -p stepview-loader --example inspect -- model.step --out dev-payloads/model.stpv
 // then open http://localhost:1420/?payload=/dev-payloads/model.stpv
 // (repeat `payload=` to open several files in tabs, `recent=` to list recent files;
 // `recent=!…` is one that no longer exists).

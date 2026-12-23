@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 
-/** Per body, in its own coordinates. Mirrors `src-tauri/src/mass.rs`. */
+/** Per body, in its own coordinates. Mirrors `src-tauri/loader/src/mass.rs`. */
 export interface Mass {
   area: number;
   volume: number | null;
