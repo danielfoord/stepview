@@ -22,6 +22,7 @@
   --on-accent: #0e2440;
   --accent-soft: rgba(90, 169, 240, 0.25);
   --select: #ffb020;
+  --select-dot: #ffb020; /* with a dark ring, as on the model */
   --select-soft: rgba(255, 176, 32, 0.14);
   --mark: rgba(90, 169, 240, 0.4);
 
@@ -88,6 +89,7 @@
   --on-accent: #ffffff;
   --accent-soft: rgba(31, 102, 174, 0.22);
   --select: #c87400;
+  --select-dot: #ffb020;
   --select-soft: rgba(255, 176, 32, 0.22);
   --mark: rgba(90, 169, 240, 0.4);
 
@@ -263,7 +265,10 @@ button.toggle.on,
 @media (max-width: 760px) {
   .toolbar {
     column-gap: 3px;
-    padding-right: 8px;
+    padding: 6px 8px 6px 40px;
+  }
+  .brand {
+    padding: 0 5px;
   }
 }
 .brand svg {
@@ -579,6 +584,13 @@ main {
   background: var(--select-soft);
   border-left-color: var(--select);
 }
+.tree li.selected > .row > .icon.part {
+  background: var(--select);
+}
+.tree li.selected > .row > .icon.asm {
+  border-color: var(--select);
+  background: linear-gradient(135deg, transparent 50%, var(--select) 50%);
+}
 .tree li.selected > .row > .count {
   color: var(--text);
 }
@@ -651,6 +663,7 @@ main {
 .props dl {
   display: grid;
   grid-template-columns: auto 1fr;
+  align-items: baseline;
   gap: 5px 12px;
   margin: 0;
 }
@@ -681,6 +694,16 @@ main {
   font-family: var(--archivo);
   font-stretch: 112%;
   font-weight: 700;
+}
+/* The same amber as in the tree and on the model. */
+#selection .sel-title::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--select);
 }
 .sel-section {
   margin: 14px 0 6px;
@@ -735,7 +758,7 @@ main {
   inset: 0;
   z-index: 1; /* above the canvas, which would take the clicks */
   display: grid;
-  grid-template: minmax(0, max-content) / minmax(0, max-content);
+  grid-template: minmax(0, max-content) / minmax(0, 420px);
   place-content: center;
   padding: 12px;
   pointer-events: none;
@@ -792,7 +815,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px 4px 10px;
+  padding: 0 0 2px 10px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -801,10 +824,10 @@ main {
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow: auto;
 }
 .recent li button {
   width: 100%;
+  height: 26px;
   gap: 12px;
   border-color: transparent;
 }
@@ -1007,19 +1030,25 @@ main {
   z-index: 1;
   pointer-events: none;
 }
+/* Not amber, or it would vanish on a selected part. Dark and light, to be seen on any other. */
 .measure-line {
-  stroke: var(--select);
+  stroke: var(--text);
   stroke-width: 2;
 }
+.measure-line.under {
+  stroke: var(--bg);
+  stroke-width: 5;
+  opacity: 0.8;
+}
 .measure-leader {
-  stroke: var(--select);
+  stroke: var(--text);
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
   opacity: 0.8;
 }
 .measure-dot {
-  fill: var(--select);
-  stroke: var(--bg);
+  fill: var(--select-dot);
+  stroke: var(--edge);
   stroke-width: 1.5;
 }
 .measure-hover {
@@ -1032,7 +1061,7 @@ main {
 }
 .measure-tag {
   fill: var(--floating);
-  stroke: var(--select);
+  stroke: var(--line);
 }
 .measure-label {
   fill: var(--text);
@@ -1045,6 +1074,11 @@ main {
 #selection dd,
 #stats dd {
   white-space: normal;
+}
+/* What was measured, one step larger than the lines under it. */
+#measure .distance dt:first-child + dd {
+  font-size: 15px;
+  font-weight: 700;
 }
 #measure dl + .sel-title {
   margin-top: 14px;

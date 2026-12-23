@@ -1054,11 +1054,13 @@ measureTool.onChange = (sections) => {
     return;
   }
   $("#measure").replaceChildren(
-    ...sections.flatMap(({ title, rows }) => {
+    ...sections.flatMap(({ title, rows, distance }) => {
       const head = document.createElement("div");
       head.className = "sel-title";
       head.textContent = title;
-      return [head, propsTable(rows)];
+      const table = propsTable(rows);
+      table.classList.toggle("distance", !!distance);
+      return [head, table];
     }),
   );
 };

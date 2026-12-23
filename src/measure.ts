@@ -28,6 +28,8 @@ const SVG = "http://www.w3.org/2000/svg";
 export interface Section {
   title: string;
   rows: Row[];
+  /** Whether the first row is the distance that was measured. */
+  distance?: boolean;
 }
 
 /** A clicked spot, in the assembled model, and the body it is on. */
@@ -318,7 +320,7 @@ export class MeasureTool {
       if (m.label !== "Point to point") rows.push(["Between clicks", len(m.points)]);
       rows.push(["ΔX", len(m.delta.x)], ["ΔY", len(m.delta.y)], ["ΔZ", len(m.delta.z)]);
       const [a, b] = this.current().map((k) => this.viewer.moved(k.mesh));
-      sections.unshift({ title: a.distanceTo(b) > 1e-9 ? "Measurement (assembled)" : "Measurement", rows });
+      sections.unshift({ title: a.distanceTo(b) > 1e-9 ? "Measurement (assembled)" : "Measurement", rows, distance: true });
     }
     this.onChange(sections);
   }
@@ -359,7 +361,9 @@ export class MeasureTool {
         if (s && end) add("line", { x1: s.x, y1: s.y, x2: end.x, y2: end.y, class: "measure-leader" });
       }
       if (from && to) {
-        add("line", { x1: from.x, y1: from.y, x2: to.x, y2: to.y, class: "measure-line" });
+        const line = { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+        add("line", { ...line, class: "measure-line under" });
+        add("line", { ...line, class: "measure-line" });
         const angle = m.angle ? ` · ${formatAngle(m.angle)}` : "";
         label(from.clone().add(to).divideScalar(2), len(m.distance) + angle);
       }
