@@ -63,3 +63,25 @@ export function search<T extends Named<T>>(root: T, find: RegExp): Found<T> {
 export function innermost<T extends Named<T>>(found: Found<T>): T[] {
   return found.matches.filter((n) => !found.open.has(n));
 }
+
+/**
+ * The parts that a link asks for. Each name stands for the nodes called exactly
+ * that, or else for those that start with its words: "bolt" finds "bolt M5
+ * white". Case doesn't matter. What is inside a node that was found goes with it.
+ * `missing` has the names that nothing goes by.
+ */
+export function named<T extends Named<T>>(root: T, names: string[]): { nodes: T[]; missing: string[] } {
+  const low = (text: string) => text.trim().toLowerCase();
+  const find = (node: T, fits: (name: string) => boolean): T[] => (fits(low(node.name)) ? [node] : node.children.flatMap((c) => find(c, fits)));
+  const nodes = new Set<T>();
+  const missing = [];
+  for (const name of names) {
+    const exact = find(root, (n) => n === low(name));
+    const found = exact.length ? exact : find(root, (n) => n.startsWith(`${low(name)} `));
+    found.forEach((n) => nodes.add(n));
+    if (!found.length) missing.push(name);
+  }
+  return { nodes: [...nodes].filter((n) => !above(n).some((p) => nodes.has(p))), missing };
+}
+
+const above = <T extends Named<T>>(node: T): T[] => (node.parent ? [node.parent, ...above(node.parent)] : []);
