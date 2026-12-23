@@ -1,6 +1,8 @@
-// The version is in package.json and Cargo.toml, and in their lock files.
-//   node scripts/version.mjs 0.2.0    sets it
-//   node scripts/version.mjs --check [v0.2.0]    fails if they differ, from each other or from the tag
+// The version of a release. In the repository it stays 0.0.0: release.yml writes the real one before it builds.
+//   node scripts/version.mjs next           prints the next one, from the commits since the last release
+//   node scripts/version.mjs next 1.0.0     prints that one, if it can be the next
+//   node scripts/version.mjs set 0.2.0      writes it to package.json, Cargo.toml and their lock files
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const FILES = [
@@ -15,18 +17,29 @@ const fail = (message) => {
   process.exit(1);
 };
 
-const [arg, tag] = process.argv.slice(2);
-if (arg === "--check") {
-  const found = FILES.map(([file, at]) => [file, readFileSync(file, "utf8").match(at)?.[2]]);
-  const version = found[0][1];
-  for (const [file, v] of found) if (!v || v !== version) fail(`${file} has version ${v}, package.json ${version}`);
-  if (tag && tag !== `v${version}`) fail(`the tag is ${tag}, but the version is ${version}`);
-  console.log(version);
-} else if (/^\d+\.\d+\.\d+$/.test(arg ?? "")) {
-  for (const [file, at] of FILES) {
-    const text = readFileSync(file, "utf8");
-    if (!at.test(text)) fail(`no version in ${file}`);
-    writeFileSync(file, text.replace(at, (_, before) => before + arg));
+const run = (program, ...args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
+const numbers = (version) => (/^v?(\d+)\.(\d+)\.(\d+)$/.exec(version) ?? fail(`${version} is not a version such as 0.2.0`)).slice(1).map(Number);
+
+/** The version to release: the one asked for, or git-cliff's. It has to be newer than every release so far. */
+function next(asked) {
+  const last = run("git", "tag", "--list", "v[0-9]*", "--sort=-v:refname").split("\n")[0];
+  const found = numbers(asked || run("git-cliff", "--bumped-version"));
+  if (last) {
+    const before = numbers(last);
+    const at = found.findIndex((n, i) => n !== before[i]);
+    if (at < 0 || found[at] < before[at]) fail(asked ? `${asked} is not newer than ${last}` : `nothing new for users since ${last}. Give a version to release anyway.`);
   }
-  console.log(`version ${arg}`);
-} else fail("give a version such as 0.2.0, or --check");
+  return found.join(".");
+}
+
+const [command, version] = process.argv.slice(2);
+if (command === "next") console.log(next(version));
+else if (command === "set") {
+  const text = numbers(version ?? "").join(".");
+  for (const [file, at] of FILES) {
+    const before = readFileSync(file, "utf8");
+    if (!at.test(before)) fail(`no version in ${file}`);
+    writeFileSync(file, before.replace(at, (_, start) => start + text));
+  }
+  console.log(`version ${text}`);
+} else fail("say next or set");

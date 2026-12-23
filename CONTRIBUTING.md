@@ -52,16 +52,17 @@ install the next version by hand. Without a key no release is made.
 If a release fails with "Wrong password for that key", run `devbox run update-password`. It tries the password on the
 key, then gives GitHub both again.
 
-1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
-2. [Publish a release](https://github.com/danielfoord/stepview/releases/new) with the new tag `v0.2.0` on `main`, and the title
-   `StepView 0.2.0`. The text can stay empty. Publishing makes the tag: don't push one yourself.
-3. GitHub tests and builds the app for macOS, Windows and Linux, starts each one, and puts the files and their
-   checksums on the release. Below your text it adds what is new, from the titles of the merged pull requests
-   (`cliff.toml`). `devbox run changelog` shows that beforehand.
-4. Until all of it is there, the release is a pre-release. Then it becomes the latest one, and installed apps offer it.
-   Tick "Set as a pre-release" yourself to try it first: it stays one until you untick that.
+To release, press **Run workflow** on [the Release page](https://github.com/danielfoord/stepview/actions/workflows/release.yml),
+or run `devbox run release`. That is all. GitHub then:
 
-If a build fails, it stays a pre-release without files, which no app offers. Run the failed jobs again, or delete the
-release and its tag, fix the problem and publish it again. Once it was the latest one, make a new version instead.
+1. takes the next version from the titles of the merged pull requests: a `feat` makes 0.3.0 of 0.2.0, a `fix` makes
+   0.2.1. `devbox run changelog` shows beforehand which version that is, and what is new in it;
+2. tests and builds the app for macOS, Windows and Linux, and starts each one;
+3. publishes the release with its tag, files, checksums and what is new. Installed apps then offer it.
+
+If anything fails, nothing is published. Run the failed jobs again, or fix the problem and press the button again.
+
+For another version, such as 1.0.0, fill it in, or run `devbox run release 1.0.0`. **Only try it** builds everything
+and publishes nothing: use that for a change to how releases are made. The version in the repository stays 0.0.0.
 
 By contributing you agree that your work is under the [MIT licence](LICENSE) of the project.

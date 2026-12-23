@@ -30,11 +30,11 @@
         "npm run test:unit",
         "cargo test --workspace --lib --manifest-path src-tauri/Cargo.toml"
       ],
-      "version": [
-        "node scripts/version.mjs \"$@\""
+      "release": [
+        "gh workflow run release.yml --ref main -f version=\"${1:-}\""
       ],
       "changelog": [
-        "git-cliff --unreleased --strip header"
+        "git-cliff --unreleased --bump --strip header"
       ],
       "update-key": [
         "node scripts/updates.mjs key"

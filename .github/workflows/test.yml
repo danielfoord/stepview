@@ -1,10 +1,9 @@
 name: Test
 
-# A pull request gets one quick job, on Linux. macOS and Windows have their turn every Monday, or when this is started
-# by hand, and before a release is built (release.yml): GitHub has few of those machines, and every change waited for
-# them. `devbox run test` before a push covers macOS.
-# A release's pull request (from a branch chore/release…) also runs on Windows, so that a fault there shows before
-# anything is published.
+# A pull request gets one quick job, on Linux. Windows takes longer, so it has its turn after the merge: a fault there
+# shows the same day, not at the next release. macOS has its turn every Monday, or when this is started by hand:
+# GitHub has few of those machines, and `devbox run test` before a push covers it. A release tests all three again
+# before it publishes anything (release.yml).
 on:
   pull_request:
     paths-ignore:
@@ -12,12 +11,13 @@ on:
       - docs/**
       - LICENSE
       - .github/workflows/release.yml
-  # Pull requests can use what main compiled. That only changes with the dependencies.
   push:
     branches: [main]
-    paths:
-      - .github/workflows/test.yml
-      - src-tauri/Cargo.lock
+    paths-ignore:
+      - "**.md"
+      - docs/**
+      - LICENSE
+      - .github/workflows/release.yml
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
@@ -32,13 +32,11 @@ concurrency:
 
 jobs:
   test:
-    # On main this only compiles for later pull requests. A release changes its own version in Cargo.lock and nothing
-    # that is compiled for them, and its pull request was tested.
-    if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore: release ')"
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest", "windows-latest"]' || startsWith(github.head_ref, 'chore/release') && '["ubuntu-22.04", "windows-latest"]' || '["ubuntu-22.04"]') }}
+        # On main, Linux only runs when the dependencies changed: pull requests use what it compiled of those.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest", "windows-latest"]' || github.event_name == 'pull_request' && '["ubuntu-22.04"]' || contains(toJSON(github.event.commits.*.modified), 'Cargo.lock') && '["ubuntu-22.04", "windows-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
