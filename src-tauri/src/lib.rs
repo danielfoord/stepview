@@ -1,4 +1,5 @@
 mod export;
+mod link;
 pub mod print;
 mod recent;
 mod theme;
@@ -10,8 +11,10 @@ use stepview_loader::{is_model, load_model, step};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use link::Request;
+
 /// Files the OS asked us to open; the frontend takes them when it is ready.
-struct PendingOpen(Mutex<Vec<String>>);
+struct PendingOpen(Mutex<Vec<Request>>);
 
 /// Loads a model file, returning the packed binary model. `reload` is for a
 /// file that is open already.
@@ -49,31 +52,31 @@ async fn open_model(app: AppHandle, path: String, quality: Option<String>, reloa
 
 /// Takes the files queued by the command line or "Open With…", oldest first.
 #[tauri::command]
-fn take_pending_files(pending: State<'_, PendingOpen>) -> Vec<String> {
+fn take_pending_files(pending: State<'_, PendingOpen>) -> Vec<Request> {
     std::mem::take(&mut *pending.0.lock().unwrap())
 }
 
 /// Has the frontend open these files, now or once it is ready.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
-fn open_files(app: &AppHandle, paths: Vec<String>) {
-    app.state::<PendingOpen>().0.lock().unwrap().extend(paths);
+fn open_files(app: &AppHandle, files: Vec<Request>) {
+    app.state::<PendingOpen>().0.lock().unwrap().extend(files);
     let _ = app.emit("open-file", ());
 }
 
-fn cli_files() -> Vec<String> {
+fn cli_files() -> Vec<Request> {
     // An AppImage starts the app in a folder of its own, and says where the user was.
     let folder = std::env::var_os("APPIMAGE").and_then(|_| std::env::var_os("OWD")).map(PathBuf::from);
     model_files(std::env::args_os().skip(1).map(PathBuf::from), folder.as_deref())
 }
 
 /// The models among the paths. Relative ones are looked up in the folder, or else in the current one.
-fn model_files(paths: impl Iterator<Item = PathBuf>, folder: Option<&Path>) -> Vec<String> {
+fn model_files(paths: impl Iterator<Item = PathBuf>, folder: Option<&Path>) -> Vec<Request> {
     paths
         .map(|p| folder.map_or(p.clone(), |f| f.join(&p)))
         .filter(|p| is_model(p) && p.is_file())
         // Recent files outlive the folder the app was started in.
         .map(|p| std::path::absolute(&p).unwrap_or(p))
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|p| Request::file(&p))
         .collect()
 }
 
@@ -204,7 +207,7 @@ pub fn run() {
         recent::menu::CLEAR => recent::clear(app),
         id => {
             if let Some(path) = id.strip_prefix(recent::menu::ITEM) {
-                open_files(app, vec![path.to_string()]);
+                open_files(app, vec![Request::file(Path::new(path))]);
             }
         }
     });
@@ -216,14 +219,9 @@ pub fn run() {
     app.run(|_handle, _event| {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = &_event {
-            let paths: Vec<String> = urls
-                .iter()
-                .filter_map(|u| u.to_file_path().ok())
-                .filter(|p| is_model(p))
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect();
-            if !paths.is_empty() {
-                open_files(_handle, paths);
+            let files: Vec<Request> = urls.iter().filter_map(Request::from_url).filter(|r| is_model(Path::new(&r.path))).collect();
+            if !files.is_empty() {
+                open_files(_handle, files);
             }
         }
     });
@@ -240,7 +238,9 @@ mod tests {
         let file = folder.join("part.step");
         std::fs::write(&file, "").unwrap();
         let full = file.to_string_lossy().into_owned();
-        let find = |paths: &[&str], folder| model_files(paths.iter().map(PathBuf::from), folder);
+        let find = |paths: &[&str], folder| -> Vec<String> {
+            model_files(paths.iter().map(PathBuf::from), folder).into_iter().map(|r| r.path).collect()
+        };
         assert_eq!(find(&["part.step", "missing.step", "--flag"], Some(&folder)), [full.clone()]);
         assert_eq!(find(&[&full], Some(Path::new("/"))), [full.clone()]);
         assert_eq!(find(&[&full], None), [full]);

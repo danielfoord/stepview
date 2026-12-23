@@ -161,6 +161,11 @@ section, visibility, selection, tree and quality; a new tab starts with the sett
 use when it was opened. Opening a file that is already open switches to its tab. Files
 load one at a time, in the order they were opened.
 
+**Links from other apps**: `stepview://open?file=/full/path/frame.step&part=bracket` opens the file,
+selects the part and moves the camera to it. `part` can be repeated, or left out. It stands for the
+parts called exactly that, or else for those whose name starts with it: `bolt` selects `bolt M5
+white` and every other bolt. macOS only, and only once the app has been built and opened.
+
 ## Keyboard
 
 `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `W` wireframe, `X` X-ray,
@@ -258,6 +263,7 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 | `src-tauri/loader/src/weld.rs` | Mesh welding, normals, crease edges and colours, for all mesh formats |
 | `src/formats.ts` | The formats and their extensions, for the page |
 | `src/theme.ts`, `src-tauri/src/theme.rs` | Theme setting; colours are variables in `src/styles.css` |
+| `src-tauri/src/link.rs`, `src-tauri/Info.plist` | `stepview://` links |
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |

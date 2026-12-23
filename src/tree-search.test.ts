@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { innermost, pattern, pieces, search } from "./tree-search.ts";
+import { innermost, named, pattern, pieces, search } from "./tree-search.ts";
 
 interface N { name: string; parent: N | null; children: N[] }
 const node = (name: string, ...children: N[]): N => {
@@ -52,4 +52,14 @@ test("splits a label around every hit", () => {
     { text: "Bolt", hit: true }, { text: "-", hit: false }, { text: "bolt", hit: true }, { text: " x", hit: false },
   ]);
   assert.equal(pieces("İx Größe", pattern("größe")!)[1].text, "Größe");
+});
+
+test("a link's names: whole ones first, then the start of longer ones", () => {
+  const frame = node("frame", node("bracket black"), node("bracket clamp steel"), node("Bracket"), node("bolt A white", node("bolt A white · body 1")), node("bolts"));
+  assert.deepEqual(names(named(frame, ["bracket"]).nodes), ["Bracket"]);
+  assert.deepEqual(names(named(frame, ["BRACKET CLAMP"]).nodes), ["bracket clamp steel"]);
+  assert.deepEqual(names(named(frame, ["bolt A white"]).nodes), ["bolt A white"]);
+  assert.deepEqual(names(named(frame, ["bolt", "bracket black"]).nodes), ["bolt A white", "bracket black"]);
+  assert.deepEqual(names(named(frame, ["bolt A white · body 1", "bolt"]).nodes), ["bolt A white"]);
+  assert.deepEqual(named(frame, ["hook", "bolts"]).missing, ["hook"]);
 });
