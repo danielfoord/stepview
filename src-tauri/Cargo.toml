@@ -4,7 +4,7 @@ exclude = ["vendor"]
 
 [package]
 name = "stepview"
-version = "0.1.0"
+version = "0.2.0"
 description = "A fast STEP (ISO 10303) CAD file viewer"
 license = "MIT"
 repository = "https://github.com/danielfoord/stepview"
