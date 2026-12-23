@@ -244,7 +244,7 @@ mod tests {
     fn entry_shortens_the_home_folder_and_reports_missing_files() {
         let home = Path::new("/Users/me");
         let e = entry(Path::new("/Users/me/cad/a.step"), Some(home));
-        assert_eq!((e.name.as_str(), e.folder.as_str(), e.exists), ("a.step", "~/cad", false));
+        assert_eq!((e.name.as_str(), e.folder.as_str(), e.exists), ("a.step", format!("~{}cad", std::path::MAIN_SEPARATOR).as_str(), false));
         assert_eq!(entry(Path::new("/Users/me/a.step"), Some(home)).folder, "~");
         assert_eq!(entry(Path::new("/Users/mean/a.step"), Some(home)).folder, "/Users/mean");
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");

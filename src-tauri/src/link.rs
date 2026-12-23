@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use std::path::Path;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::Url;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -19,6 +20,7 @@ impl Request {
 
     /// Of a `file:` URL or a `stepview:` link. A link needs a full path: there is
     /// no folder that a shorter one could start from.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub fn from_url(url: &Url) -> Option<Self> {
         match url.scheme() {
             "file" => url.to_file_path().ok().map(|p| Self::file(&p)),
@@ -32,7 +34,8 @@ impl Request {
     }
 }
 
-#[cfg(test)]
+// Links only arrive on macOS, whose full paths these are.
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 

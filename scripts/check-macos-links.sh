@@ -3,7 +3,9 @@
 # which would make the bundled .app crash on other Macs.
 [ "$(uname)" = Darwin ] || exit 0
 bin="${1:-src-tauri/target/release/stepview}"
-bad="$(otool -L "$bin" | tail -n +2 | grep -v -e '^[[:space:]]*/System/Library/' -e '^[[:space:]]*/usr/lib/')"
+# Libraries are indented; the other lines name the file, once per architecture.
+libs="$(otool -L "$bin" | grep '^[[:space:]]')" || { echo "error: can't read $bin" >&2; exit 1; }
+bad="$(echo "$libs" | grep -v -e '^[[:space:]]*/System/Library/' -e '^[[:space:]]*/usr/lib/')"
 if [ -n "$bad" ]; then
   echo "error: $bin links non-system libraries:" >&2
   echo "$bad" >&2
