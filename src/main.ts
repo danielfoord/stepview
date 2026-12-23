@@ -20,6 +20,7 @@ import { MAX_PLANES, axisPlane, nextPlane, type SectionPlane } from "./section";
 import { THEMES, type Theme, ThemeSetting, isTheme, viewColors } from "./theme";
 import { shortcutText } from "./shortcuts";
 import { type MenuTarget, TreeMenu } from "./tree-menu";
+import { offerUpdates } from "./updates";
 import { matchTrees } from "./tree-match";
 import { labelOf, named } from "./tree-search";
 import {
@@ -1435,11 +1436,15 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+// Windows and Linux have no menu bar: there it is only offered.
+const checkForUpdates = offerUpdates("StepView", $("#btn-ortho"), "Installing closes your open tabs.");
+
 listen<string>("menu", ({ payload }) => {
   const choice = payload.replace("theme-", "");
   if (isTheme(choice)) setTheme(choice);
   if (dialogOpen()) return;
-  if (payload === "open") chooseFiles();
+  if (payload === "updates") void checkForUpdates();
+  else if (payload === "open") chooseFiles();
   else if (payload === "export-image") showExport();
   else if (payload === "export-mesh") showMeshExport();
   else if (payload === "print") showPrint();

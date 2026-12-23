@@ -44,6 +44,11 @@ map of the source.
 
 For maintainers. Versions follow [Semantic Versioning](https://semver.org).
 
+Once, before the first release: `devbox run update-key`. It makes the key that updates are signed with, gives it to
+GitHub as a secret, and writes its public half to `src-tauri/tauri.conf.json`, to be merged. **Keep the key and its
+password somewhere safe outside GitHub.** Installed apps accept nothing else, so if it is lost, everyone has to
+install the next version by hand. Without a key no release is made.
+
 1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
 2. Tag the merged commit, and push the tag:
    ```sh
@@ -52,6 +57,7 @@ For maintainers. Versions follow [Semantic Versioning](https://semver.org).
 3. GitHub tests and builds the app for macOS, Windows and Linux, starts each one with a model, and
    makes a **draft** release with the files, their checksums and a list of the merged pull requests.
 4. Look at the screenshots of that run, try the app, edit the notes, and publish the draft.
+   From then on, installed apps offer it. `latest.json` is the file that tells them.
 
 If a build fails, no draft is made. Before the draft is published you can delete the tag, fix the problem and tag
 again. After that, make a new version.

@@ -12,6 +12,7 @@ on:
       - .github/workflows/release.yml
       - scripts/licences.mjs
       - scripts/smoke.mjs
+      - scripts/updates.mjs
       - scripts/version.mjs
       - src-tauri/release.conf.json
       - src-tauri/tauri.conf.json
@@ -38,6 +39,11 @@ jobs:
       - run: node scripts/version.mjs --check "$TAG"
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      # Nor does one that installed apps couldn't update to.
+      - if: github.ref_type == 'tag'
+        run: node scripts/updates.mjs check
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
 
   build:
     needs: version
@@ -88,14 +94,27 @@ jobs:
       - run: npm run test:unit
       - run: cargo test --workspace --lib --locked --manifest-path src-tauri/Cargo.toml
       - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
-      - run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
+      - run: |
+          # Only a release gets the real key. Anything else is signed with one that is thrown away.
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial
+            npx tauri signer generate --ci -p trial -w trial.key > /dev/null
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat trial.key)"
+          fi
+          npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
+          find "$OUT/bundle" -type f \( -name '*.app.tar.gz' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | while read -r file; do
+            [ -f "$file.sig" ] || { echo "error: $file isn't signed"; exit 1; }
+          done
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - if: runner.os == 'macOS'
         run: scripts/check-macos-links.sh "$OUT/stepview"
       - name: Start the app and load a model
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node scripts/smoke.mjs "$OUT"/${{ matrix.program }} "screen-${{ matrix.name }}.png"
       - run: |
           mkdir release
-          find "$OUT/bundle" -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
+          find "$OUT/bundle" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;
           ls -l release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -119,12 +138,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           path: release
           merge-multiple: true
       - run: |
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body | node scripts/updates.mjs list "$TAG" release
           (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "StepView ${TAG#v}"
         env:
