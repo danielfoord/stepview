@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::{window::Color, AppHandle, Manager, Theme};
+use tauri::{window::Color, AppHandle, Manager, Theme, WebviewWindow, WindowEvent};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -31,13 +31,25 @@ pub fn init(app: &AppHandle) {
     let choice = store(app).map(|f| read(&f)).unwrap_or_default();
     apply(app, choice);
     if let Some(w) = app.get_webview_window("main") {
-        // Shown until the page has loaded: `--bg` in styles.css.
-        let color = match choice.theme().or(w.theme().ok()) {
-            Some(Theme::Light) => Color(0xec, 0xef, 0xf4, 0xff),
-            _ => Color(0x14, 0x17, 0x1e, 0xff),
-        };
-        let _ = w.set_background_color(Some(color));
+        // The system's theme can change while the app runs, by itself in the evening for one. A change that the app
+        // makes itself isn't told here.
+        let window = w.clone();
+        w.on_window_event(move |event| {
+            if let WindowEvent::ThemeChanged(theme) = event {
+                paint(&window, Some(*theme));
+            }
+        });
     }
+}
+
+/// The window's own colour, `--bg` in styles.css. It shows until the page has loaded, and on macOS through the title
+/// bar for as long as the window is open.
+fn paint(window: &WebviewWindow, theme: Option<Theme>) {
+    let color = match theme {
+        Some(Theme::Light) => Color(0xec, 0xef, 0xf4, 0xff),
+        _ => Color(0x14, 0x17, 0x1e, 0xff),
+    };
+    let _ = window.set_background_color(Some(color));
 }
 
 #[tauri::command]
@@ -50,6 +62,9 @@ pub fn set_theme(app: AppHandle, theme: Choice) {
 
 fn apply(app: &AppHandle, choice: Choice) {
     app.set_theme(choice.theme());
+    if let Some(w) = app.get_webview_window("main") {
+        paint(&w, choice.theme().or(w.theme().ok()));
+    }
     #[cfg(target_os = "macos")]
     menu::show(app, choice);
 }
