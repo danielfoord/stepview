@@ -82,7 +82,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils xvfb imagemagick
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils xvfb imagemagick libfuse2
       - run: rustup target add ${{ matrix.rust }}
       - run: npm ci
       - run: npm run test:unit
@@ -93,8 +93,6 @@ jobs:
         run: scripts/check-macos-links.sh "$OUT/stepview"
       - name: Start the app and load a model
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} node scripts/smoke.mjs "$OUT"/${{ matrix.program }} "screen-${{ matrix.name }}.png"
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: 1 # there is no FUSE on the runners
       - run: |
           mkdir release
           find "$OUT/bundle" -type f \( -name '*.dmg' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} release/ \;

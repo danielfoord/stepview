@@ -214,7 +214,7 @@ mod tests {
         let d = dir("export-units");
         let run = |source: &Path, units: Option<&str>| {
             let options = serde_json::json!({ "format": "stl", "quality": "normal", "separate": false, "bodies": [0], "total": 1, "units": units });
-            let target = d.join(format!("{units:?}.stl"));
+            let target = d.join(format!("{}.stl", units.unwrap_or("none")));
             convert(source, &target, serde_json::from_value(options).unwrap(), &|_| {}).unwrap();
             stepview_loader::load_model(&target, Quality::Normal, &|_| {}).unwrap().shells[0].1.as_ref().unwrap().bbox
         };

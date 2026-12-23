@@ -61,9 +61,15 @@ fn open_files(app: &AppHandle, paths: Vec<String>) {
 }
 
 fn cli_files() -> Vec<String> {
-    std::env::args_os()
-        .skip(1)
-        .map(PathBuf::from)
+    // An AppImage starts the app in a folder of its own, and says where the user was.
+    let folder = std::env::var_os("APPIMAGE").and_then(|_| std::env::var_os("OWD")).map(PathBuf::from);
+    model_files(std::env::args_os().skip(1).map(PathBuf::from), folder.as_deref())
+}
+
+/// The models among the paths. Relative ones are looked up in the folder, or else in the current one.
+fn model_files(paths: impl Iterator<Item = PathBuf>, folder: Option<&Path>) -> Vec<String> {
+    paths
+        .map(|p| folder.map_or(p.clone(), |f| f.join(&p)))
         .filter(|p| is_model(p) && p.is_file())
         // Recent files outlive the folder the app was started in.
         .map(|p| std::path::absolute(&p).unwrap_or(p))
@@ -221,4 +227,24 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_looked_up_where_the_user_was() {
+        let folder = std::env::temp_dir().join(format!("stepview-cli-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("part.step");
+        std::fs::write(&file, "").unwrap();
+        let full = file.to_string_lossy().into_owned();
+        let find = |paths: &[&str], folder| model_files(paths.iter().map(PathBuf::from), folder);
+        assert_eq!(find(&["part.step", "missing.step", "--flag"], Some(&folder)), [full.clone()]);
+        assert_eq!(find(&[&full], Some(Path::new("/"))), [full.clone()]);
+        assert_eq!(find(&[&full], None), [full]);
+        assert!(find(&["part.step"], None).is_empty());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }
