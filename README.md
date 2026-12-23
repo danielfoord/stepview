@@ -1,3 +1,5 @@
+![StepView: See the part.](docs/banner.png)
+
 # StepView
 
 A fast viewer for CAD files, for macOS, Windows and Linux. It opens STEP files (`.step`, `.stp`: AP203, AP214 and
