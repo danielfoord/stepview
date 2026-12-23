@@ -1,43 +1,39 @@
 name: Test
 
+# A pull request gets one quick job, on Linux. macOS and Windows have their turn every Monday, or when this is started
+# by hand, and before a release is built (release.yml): GitHub has few of those machines, and every change waited for
+# them. `devbox run test` before a push covers macOS.
 on:
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - docs/**
+      - LICENSE
+      - .github/workflows/release.yml
+  # Pull requests can use what main compiled. That only changes with the dependencies.
   push:
     branches: [main]
+    paths:
+      - .github/workflows/test.yml
+      - src-tauri/Cargo.lock
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to a pull request replaces the run of the older one.
+# A newer push replaces the run of the older one.
 concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: test-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    # Like the app: parts such as the print dialog only compile on macOS.
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
-        with:
-          devbox-version: 0.23.0
-          enable-cache: true
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-      # The same command as before a push: add checks to devbox.json, not here.
-      - run: devbox run test
-
-  # The app is also released for these.
-  others:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest", "windows-latest"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -55,5 +51,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - run: npm ci
+      - run: npm run build
       - run: npm run test:unit
       - run: cargo test --workspace --lib --locked --manifest-path src-tauri/Cargo.toml
