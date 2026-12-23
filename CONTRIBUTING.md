@@ -49,6 +49,9 @@ GitHub as a secret, and writes its public half to `src-tauri/tauri.conf.json`, t
 password somewhere safe outside GitHub.** Installed apps accept nothing else, so if it is lost, everyone has to
 install the next version by hand. Without a key no release is made.
 
+If a release fails with "Wrong password for that key", run `devbox run update-password`. It tries the password on the
+key, then gives GitHub both again.
+
 1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
 2. [Publish a release](https://github.com/danielfoord/stepview/releases/new) with the new tag `v0.2.0` on `main`, and the title
    `StepView 0.2.0`. The text can stay empty. Publishing makes the tag: don't push one yourself.
