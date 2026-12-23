@@ -96,12 +96,14 @@ jobs:
       - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
       - run: |
           # Only a release gets the real key. Anything else is signed with one that is thrown away.
+          echo '{}' > trial.json
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=trial
             npx tauri signer generate --ci -p trial -w trial.key > /dev/null
             export TAURI_SIGNING_PRIVATE_KEY="$(cat trial.key)"
+            echo "{\"plugins\":{\"updater\":{\"pubkey\":\"$(cat trial.key.pub)\"}}}" > trial.json
           fi
-          npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
+          npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json --config trial.json -- --locked
           find "$OUT/bundle" -type f \( -name '*.app.tar.gz' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | while read -r file; do
             [ -f "$file.sig" ] || { echo "error: $file isn't signed"; exit 1; }
           done
