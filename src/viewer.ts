@@ -182,7 +182,8 @@ export class Viewer {
 
     // CAD convention: Z is up.
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-    this.persp = new THREE.PerspectiveCamera(35, 1, 0.1, 1e6);
+    // A long lens: at a wider angle, parallel edges visibly run together, which is wrong for parts.
+    this.persp = new THREE.PerspectiveCamera(15, 1, 0.1, 1e6);
     this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e6, 1e6);
     this.persp.up.set(0, 0, 1);
     this.ortho.up.set(0, 0, 1);
