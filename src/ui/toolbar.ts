@@ -1,6 +1,7 @@
 // The toolbar: display modes and views, and showing what the current tab has.
 
-import type { DisplayMode, ViewName } from "../viewer";
+import type { ViewName } from "../viewer/cameras";
+import type { DisplayMode } from "../viewer/scene";
 import { $, $$, toggle } from "./dom";
 import { syncMeshButton } from "./export-mesh";
 import { files, isMeshTab } from "./files";

@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { TreeView } from "../tree";
-import { collectMeshes } from "../viewer";
+import { collectMeshes } from "../viewer/scene";
 import { $, appWindow, nativeMenu } from "./dom";
 import { syncExplode } from "./explode";
 import { files, MESH_UNITS, meshUnits, type Tab } from "./files";

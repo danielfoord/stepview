@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { formatOf, isMesh } from "../formats";
 import type { DecodedModel } from "../model";
 import { TreeView } from "../tree";
-import type { DisplaySettings, ModelScene, SceneNode } from "../viewer";
+import type { DisplaySettings, ModelScene, SceneNode } from "../viewer/scene";
 
 /** One open file. Its scene, tree and selection live as long as the tab. */
 export interface Tab {

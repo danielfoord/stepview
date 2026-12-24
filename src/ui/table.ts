@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { massRows, total } from "../mass";
 import { lengthFormat } from "../measure-math";
-import type { MeshInfo } from "../viewer";
+import type { MeshInfo } from "../viewer/scene";
 import { files } from "./files";
 import { viewer } from "./viewer";
 

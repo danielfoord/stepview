@@ -1,6 +1,6 @@
 // Hiding and showing parts.
 
-import { collectMeshes, type SceneNode } from "../viewer";
+import { collectMeshes, type SceneNode } from "../viewer/scene";
 import { files, root } from "./files";
 import { renderStats } from "./stats";
 import { viewer } from "./viewer";

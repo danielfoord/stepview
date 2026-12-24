@@ -3,7 +3,7 @@
 import { common, isOriginal } from "../appearance";
 import { type MenuTarget, TreeMenu } from "../tree-menu";
 import { labelOf } from "../tree-search";
-import { collectMeshes, type SceneNode } from "../viewer";
+import { collectMeshes, type SceneNode } from "../viewer/scene";
 import { files } from "./files";
 import { renderSelection } from "./selection";
 import { fmt } from "./table";

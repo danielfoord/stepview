@@ -37,3 +37,9 @@ test("everything in ui/ is started", () => {
   start("main.ts");
   assert.deepEqual(files.filter((f) => isUi(f) && !started.has(f)), []);
 });
+
+test("the parts of the viewer don't know the viewer", () => {
+  const parts = files.filter((f) => dirname(f) === "viewer");
+  assert.ok(parts.length > 5);
+  for (const f of parts) assert.ok(!takes.get(f)!.includes("viewer.ts"), f);
+});

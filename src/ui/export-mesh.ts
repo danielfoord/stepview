@@ -2,7 +2,7 @@
 
 import { listen } from "@tauri-apps/api/event";
 import { type MeshFormat, meshName, meshNote, meshSummary, saveMesh } from "../export-mesh";
-import { collectMeshes, type MeshInfo } from "../viewer";
+import { collectMeshes, type MeshInfo } from "../viewer/scene";
 import { $, dialogOpen } from "./dom";
 import { files, isMeshTab, root } from "./files";
 import type { Progress } from "./progress";
