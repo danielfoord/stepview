@@ -295,7 +295,10 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 | `src/tree-search.ts` | Finding tree nodes by name (unit tested) |
 | `src/appearance.ts`, `src/tree-menu.ts` | Colour and transparency set by the user; menu of a tree row |
 | `src/explode.ts` | Exploded view: what moves together, and where to (unit tested) |
-| `src/tree.ts`, `src/main.ts` | Model tree, tabs and app wiring |
+| `src/tree.ts` | Model tree |
+| `src/ui/files.ts` | The open files, each with its tab: what the rest of `src/ui/` works on |
+| `src/ui/` | What is on the page: a file for each panel, bar, dialog and menu. The files above don't know about it |
+| `src/main.ts` | Starts the page |
 
 ### Patched dependencies
 
