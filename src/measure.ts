@@ -15,7 +15,8 @@ import {
   type Pick,
   type Row,
 } from "./measure-math";
-import type { MeshInfo, ModelScene, Viewer } from "./viewer";
+import type { Viewer } from "./viewer";
+import type { MeshInfo, ModelScene } from "./viewer/scene";
 
 /** How near the pointer must be to snap, in CSS pixels. */
 const VERTEX_SNAP = 10;

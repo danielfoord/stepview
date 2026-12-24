@@ -286,7 +286,12 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 | `src-tauri/loader/src/lib.rs` | The loader, a crate without Tauri that other apps can use: dispatch by format |
 | `src/mesh-check.ts` | Adds up what the mesh check found (the check itself is in `mass.rs`) |
 | `src/section.ts`, `src/caps.ts` | Section planes; filling of cut solids |
-| `src/viewer.ts` | three.js scenes (one per tab), camera, picking, display modes, section |
+| `src/viewer.ts` | The 3D view (three.js): shows one scene at a time, and holds together the parts below |
+| `src/viewer/scene.ts`, `src/viewer/build.ts` | A loaded model, one per tab, and making it |
+| `src/viewer/looks.ts`, `src/viewer/grid.ts` | Display modes, colours and the selection; the grid |
+| `src/viewer/cameras.ts` | The two cameras, and moving them |
+| `src/viewer/cut.ts`, `src/viewer/apart.ts` | The section and the exploded view, applied to a scene |
+| `src/viewer/rays.ts`, `src/viewer/pointer.ts` | What is under the pointer; clicks and dragging |
 | `src/export-image.ts`, `src-tauri/src/export.rs` | PNG export: composing the image; save dialogs and writing |
 | `src/page.ts`, `src/pdf.ts`, `src/print.ts`, `src-tauri/src/print.rs` | Printing: page layout, PDF writer, drawing and preview, the system's print dialog |
 | `src/export-mesh.ts`, `src-tauri/loader/src/mesh.rs` | Mesh export: options; STL, OBJ and GLB writers |

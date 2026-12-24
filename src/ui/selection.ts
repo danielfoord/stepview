@@ -7,7 +7,7 @@ import { referencesOf } from "../boardview";
 import { isMesh } from "../formats";
 import { sections } from "../metadata";
 import { labelOf } from "../tree-search";
-import { collectMeshes, type MeshInfo, type SceneNode } from "../viewer";
+import { collectMeshes, type MeshInfo, type SceneNode } from "../viewer/scene";
 import { $ } from "./dom";
 import { files } from "./files";
 import { dims, fmt, massOf, propsTable } from "./table";

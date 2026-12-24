@@ -1,5 +1,5 @@
 import { type Found, innermost, labelOf, pattern, pieces, search } from "./tree-search";
-import type { SceneNode } from "./viewer";
+import type { SceneNode } from "./viewer/scene";
 
 interface Row {
   el: HTMLElement;

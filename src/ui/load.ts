@@ -8,7 +8,7 @@ import { dialogFilters, lacksUnits } from "../formats";
 import { decodeModel } from "../model";
 import { matchTrees } from "../tree-match";
 import { named } from "../tree-search";
-import { collectMeshes, type ModelScene, type SceneNode } from "../viewer";
+import { collectMeshes, type ModelScene, type SceneNode } from "../viewer/scene";
 import { findBoard } from "./board";
 import { $ } from "./dom";
 import { files, isMeshTab, type Tab } from "./files";

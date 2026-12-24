@@ -2,7 +2,7 @@
 
 import { countParts, type PartRow } from "../page";
 import { labelOf } from "../tree-search";
-import { collectMeshes, type MeshInfo, type SceneNode } from "../viewer";
+import { collectMeshes, type MeshInfo, type SceneNode } from "../viewer/scene";
 import { files, root } from "./files";
 
 /** The visible parts. The bodies of one product are one part. */

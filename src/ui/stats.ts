@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { isMesh, lacksUnits } from "../formats";
 import { report } from "../mesh-check";
 import { countLeaves } from "../tree";
-import { collectMeshes, type MeshInfo } from "../viewer";
+import { collectMeshes, type MeshInfo } from "../viewer/scene";
 import { $, toggle } from "./dom";
 import { files, root, type Tab } from "./files";
 import { dims, fmt, massOf, propsTable } from "./table";
