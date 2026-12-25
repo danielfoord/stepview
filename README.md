@@ -318,6 +318,9 @@ crates (Apache-2.0), wired in with `[patch.crates-io]`; search for `stepview pat
 - **truck-stepio** – unclamped B-spline curves (how Open CASCADE writes periodic
   curves such as circle pcurves) were evaluated outside their valid domain, giving
   NaN geometry and dropped faces. They are now clamped by exact knot insertion.
+  An edge on a curved face is read from its curve in space, not from the one in the face's own
+  coordinates, which could take an arc round the other way. The ends of hyperbolas and parabolas
+  are computed exactly.
 - **truck-geotrait** – curve subdivision was bounded only by depth (2^100 segments),
   so bad input could hang tessellation forever. It now has a split budget and a NaN guard.
 
