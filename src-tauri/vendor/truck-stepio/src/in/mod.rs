@@ -2329,16 +2329,11 @@ impl EdgeCurve {
                         .invert()
                         .ok_or_else(|| "Failed to convert Circle".to_string())?;
                     let (p, q) = (inv_mat.transform_point(p), inv_mat.transform_point(q));
-                    let (u, mut v) = (
-                        UnitHyperbola::<Point3>::new()
-                            .search_nearest_parameter(p, None, 0)
-                            .ok_or_else(|| "the point is not on circle".to_string())?,
-                        UnitHyperbola::<Point3>::new()
-                            .search_nearest_parameter(q, None, 0)
-                            .ok_or_else(|| "the point is not on circle".to_string())?,
-                    );
-                    if v <= u + TOLERANCE {
-                        v += 2.0 * PI;
+                    // stepview patch: the ends are on the curve, (cosh u, sinh u), so this is exact.
+                    // The search could give a point far away, and a hyperbola has no period to add.
+                    let (u, v) = (f64::asinh(p.y), f64::asinh(q.y));
+                    if v <= u {
+                        return Err("the hyperbola runs backwards".into());
                     }
                     let unit = TrimmedCurve::new(UnitHyperbola::<Point3>::new(), (u, v));
                     let mut hyperbola = Processor::new(unit);
@@ -2352,18 +2347,15 @@ impl EdgeCurve {
                         .invert()
                         .ok_or_else(|| "Failed to convert Parabola".to_string())?;
                     let (p, q) = (inv_mat.transform_point(p), inv_mat.transform_point(q));
-                    let (u, v) = (
-                        UnitHyperbola::<Point3>::new()
-                            .search_nearest_parameter(p, None, 0)
-                            .ok_or_else(|| "the point is not on parabola".to_string())?,
-                        UnitHyperbola::<Point3>::new()
-                            .search_nearest_parameter(q, None, 0)
-                            .ok_or_else(|| "the point is not on parabola".to_string())?,
-                    );
-                    let unit = TrimmedCurve::new(UnitHyperbola::<Point3>::new(), (u, v));
+                    // stepview patch: this made a hyperbola of it. The curve is (u², 2u).
+                    let (u, v) = (p.y / 2.0, q.y / 2.0);
+                    if v <= u {
+                        return Err("the parabola runs backwards".into());
+                    }
+                    let unit = TrimmedCurve::new(UnitParabola::<Point3>::new(), (u, v));
                     let mut parabola = Processor::new(unit);
                     parabola.transform_by(mat);
-                    Curve3D::Conic(Conic3D::Hyperbola(parabola))
+                    Curve3D::Conic(Conic3D::Parabola(parabola))
                 }
             },
             CurveAny::Pcurve(c) => {
@@ -2390,6 +2382,15 @@ impl EdgeCurve {
             CurveAny::SurfaceCurve(c) => {
                 if p.near(&q) {
                     return Self::sub_parse_curve3d(&c.curve_3d, p, q, same_sense);
+                }
+                // stepview patch: a surface curve always has its curve in space, and that is
+                // unambiguous. A curve on a cylinder, cone or sphere isn't: from one end to the
+                // other it may go round either way, so an arc could become the rest of its circle.
+                if let Ok(mut curve) = Self::sub_parse_curve3d(&c.curve_3d, p, q, true) {
+                    if !same_sense {
+                        curve.invert();
+                    }
+                    return Ok(curve);
                 }
                 use PreferredSurfaceCurveRepresentation::*;
                 match c.master_representation {

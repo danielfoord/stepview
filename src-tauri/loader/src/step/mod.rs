@@ -238,6 +238,15 @@ fn subtract_cavities(shells: &mut [(u64, Option<ShellMesh>)], cavities: &[(u64, 
     }
 }
 
+/// The radius of the smallest sphere that a face lies on. Infinite if there is none.
+fn smallest_sphere(shell: &Cshell) -> f64 {
+    let radius = |f: &truck_topology::compress::CompressedFace<_>| match surface::classify(&f.surface, f.orientation) {
+        surface::FaceGeom::Sphere { radius, .. } => radius,
+        _ => f64::INFINITY,
+    };
+    shell.faces.iter().map(radius).fold(f64::INFINITY, f64::min)
+}
+
 fn tessellate(
     shell: &Cshell,
     quality: Quality,
@@ -248,10 +257,12 @@ fn tessellate(
     body_id: u64,
 ) -> Option<ShellMesh> {
     let f = quality.factor();
+    // The mesher panics if a sphere is no larger than the tolerance, which would lose the whole body.
+    let finest = 0.3 * smallest_sphere(shell);
     let mut diag = Bbox::of(shell.vertices.iter().map(|p| [p.x, p.y, p.z])).diag();
     if diag < 1e-9 {
         // Spheres, tori… may have no or one vertex: measure a rough mesh instead.
-        let probe_tol = (global_diag * 0.05).max(0.05);
+        let probe_tol = (global_diag * 0.05).max(0.05).min(finest);
         let probe = shell.robust_triangulation(probe_tol).to_polygon();
         diag = Bbox::of(probe.positions().iter().map(|p| [p.x, p.y, p.z])).diag();
     }
@@ -259,7 +270,7 @@ fn tessellate(
     if !tol.is_finite() || tol <= 0.0 {
         tol = 0.01;
     }
-    let tol = tol.max(TOLERANCE * 10.0);
+    let tol = tol.min(finest).max(TOLERANCE * 10.0);
     let meshed = shell.robust_triangulation(tol);
 
     let shell_colour = colours.get(&shell_id).or_else(|| colours.get(&body_id)).copied();
@@ -528,5 +539,45 @@ impl Bbox {
                 ]
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `tests/data/curves.step` was made with Open CASCADE, which gives these sizes and volumes for it.
+    #[test]
+    fn curved_edges_and_a_whole_sphere_are_drawn_as_they_are() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/curves.step");
+        let text = std::fs::read_to_string(&file).unwrap();
+        for what in ["VERTEX_LOOP(", "HYPERBOLA(", "PARABOLA(", ".PCURVE_S1.", "CIRCLE("] {
+            assert!(text.contains(what), "the file has to have a {what}");
+        }
+        for quality in [Quality::Draft, Quality::Normal, Quality::Fine] {
+            let model = load(&file, quality, &|_| {}).unwrap();
+            let expected = [
+                ("rounded box", [60.0, 30.0, 5.0], 8961.4),
+                ("ball", [6.0, 6.0, 6.0], 113.1),
+                ("shallow arc", [277.0, 23.3, 30.0], 184_235.7),
+                ("cut cone", [9.0, 19.9, 9.0], 476.3),
+            ];
+            assert_eq!(model.shells.len(), expected.len());
+            for ((_, mesh), (name, size, volume)) in model.shells.iter().zip(expected) {
+                let mesh = mesh.as_ref().unwrap_or_else(|| panic!("{name} isn't drawn"));
+                assert_eq!((mesh.failed_faces, mesh.mass.open_edges), (0, 0), "{name}");
+                for k in 0..3 {
+                    let is = (mesh.bbox[k + 3] - mesh.bbox[k]) as f64;
+                    assert!((is - size[k]).abs() < 0.04 * size[k], "{name}: {is} along {k}, not {}", size[k]);
+                }
+                // Its edges are right, but not yet what is between them: issue 44.
+                if name == "cut cone" {
+                    continue;
+                }
+                // Less, since the mesh cuts corners.
+                let is = mesh.mass.volume.unwrap();
+                assert!(is > 0.9 * volume && is < 1.001 * volume, "{name}: {is} mm³, not {volume}");
+            }
+        }
     }
 }
