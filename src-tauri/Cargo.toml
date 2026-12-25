@@ -26,7 +26,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stepview-loader = { path = "loader" }
 # Reads the parts and works orders of a JobView project.
-jobview-project = { git = "https://github.com/danielfoord/jobview", rev = "1166f544a67bbaa8426ae3450f55c13f961f619f" }
+jobview-project = { git = "https://github.com/danielfoord/jobview", rev = "73bfe45887223339140d82c8e6635d5318e35382" }
 
 # The system's recent documents and print dialog. Tauri already uses the first three.
 [target.'cfg(target_os = "macos")'.dependencies]
