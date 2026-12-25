@@ -8,6 +8,11 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
+    <!-- The marks of JobView and BoardView, for the buttons that open them. -->
+    <svg hidden>
+      <symbol id="jobview" viewBox="30 22 140 156"><g stroke-width=".7" stroke-linejoin="round"><polygon points="37.6,136.0 100.0,172.0 100.0,157.6 37.6,121.6" fill="#B23E14" stroke="#B23E14"/><polygon points="162.3,136.0 100.0,172.0 100.0,157.6 162.3,121.6" fill="#86300F" stroke="#86300F"/><polygon points="100.0,85.6 162.3,121.6 100.0,157.6 37.6,121.6" fill="#FF7F50" stroke="#FF7F50"/><polygon points="37.6,107.2 100.0,143.2 100.0,128.8 37.6,92.8" fill="#B23E14" stroke="#B23E14"/><polygon points="162.3,107.2 100.0,143.2 100.0,128.8 162.3,92.8" fill="#86300F" stroke="#86300F"/><polygon points="100.0,56.8 162.3,92.8 100.0,128.8 37.6,92.8" fill="#FF7F50" stroke="#FF7F50"/><polygon points="37.6,78.4 100.0,114.4 100.0,100.0 37.6,64.0" fill="#FF7F50" stroke="#FF7F50"/><polygon points="162.3,78.4 100.0,114.4 100.0,100.0 162.3,64.0" fill="#B23E14" stroke="#B23E14"/><polygon points="100.0,28.0 162.3,64.0 100.0,100.0 37.6,64.0" fill="#FFDCCF" stroke="#FFDCCF"/></g><path d="M78 62 L96 74 L126 50" fill="none" stroke="#3A1408" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="boardview" viewBox="30 22 140 156"><g transform="translate(100 100) scale(1.16) translate(-100 -103)" stroke-width=".7" stroke-linejoin="round"><polygon points="37.6,114.0 100.0,150.0 100.0,135.6 37.6,99.6" fill="#0F7561" stroke="#0F7561"/><polygon points="162.3,114.0 100.0,150.0 100.0,135.6 162.3,99.6" fill="#0B5748" stroke="#0B5748"/><polygon points="100.0,63.6 162.3,99.6 100.0,135.6 37.6,99.6" fill="#2FC79B" stroke="#2FC79B"/><g transform="matrix(.6235 .36 -.6235 .36 100 63.6)"><g fill="none" stroke="#C2F5E3" stroke-width="6" stroke-linecap="round"><path d="M36 24V11"/><path d="M50 24V11"/><path d="M64 24V11"/><path d="M76 36H89"/><path d="M76 50H89"/><path d="M76 64H89"/><path d="M36 76V89"/><path d="M50 76V89"/><path d="M64 76V89"/><path d="M24 36H11"/><path d="M24 50H11"/><path d="M24 64H11"/></g></g><polygon points="66.3,99.6 100.0,119.0 100.0,97.4 66.3,78.0" fill="#0F7561" stroke="#0F7561"/><polygon points="133.7,99.6 100.0,119.0 100.0,97.4 133.7,78.0" fill="#0B5748" stroke="#0B5748"/><polygon points="100.0,58.6 133.7,78.0 100.0,97.4 66.3,78.0" fill="#C2F5E3" stroke="#C2F5E3"/><g transform="matrix(.6235 .36 -.6235 .36 100 42.0)"><circle cx="36" cy="36" r="5" fill="#06302A"/></g></g></symbol>
+    </svg>
     <header class="toolbar">
       <div class="brand">
         <svg viewBox="30 22 140 156" role="img" aria-label="StepView"><g id="mark" stroke-width=".7" stroke-linejoin="round"><path d="M37.6 136 100 172V136L68.8 118V82L37.6 64z" fill="#1f66ae" stroke="#1f66ae"/><path d="M162.3 136 100 172V136L162.3 100zM131.2 82 68.8 118V82L131.2 46z" fill="#0e2440" stroke="#0e2440"/><path d="M131.2 82 162.3 100 100 136 68.8 118zM100 28 131.2 46 68.8 82 37.6 64z" fill="#cfe7ff" stroke="#cfe7ff"/><ellipse cx="115.6" cy="109" rx="12.35" ry="7.13" fill="#0e2440"/></g></svg>
@@ -142,7 +147,7 @@
           <span>Model</span>
           <button id="btn-autoreload" class="toggle small" title="Reload a file when it changes on disk">Auto-reload</button>
         </div>
-        <button id="btn-board" class="small" hidden>Open in BoardView</button>
+        <button id="btn-board" class="small" hidden><svg aria-hidden="true"><use href="#boardview" /></svg>Open in BoardView</button>
         <div id="stats" class="props"><p class="muted">—</p></div>
         <div class="panel-head">
           <span>Mesh check</span>

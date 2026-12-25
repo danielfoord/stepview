@@ -1,5 +1,6 @@
 mod boardview;
 mod export;
+mod jobview;
 mod link;
 pub mod print;
 mod recent;
@@ -177,12 +178,14 @@ pub fn run() {
         .manage(PendingOpen(Mutex::new(cli_files())))
         .manage(recent::Recent::default())
         .manage(watch::Watch::default())
+        .manage(jobview::Projects::default())
         .manage(updates::Offer::default())
         .setup(|app| {
             theme::init(app.handle());
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             recent::init(app.handle());
             watch::run(app.handle().clone());
+            jobview::run(app.handle().clone());
             Ok(())
         })
         // Files may have come or gone while another app was in front.
@@ -195,6 +198,8 @@ pub fn run() {
             open_model,
             boardview::board_of,
             boardview::show_board,
+            jobview::jobview_part,
+            jobview::show_in_jobview,
             take_pending_files,
             export::export_image,
             export::export_mesh,

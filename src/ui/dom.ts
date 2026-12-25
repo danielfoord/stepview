@@ -21,3 +21,13 @@ export function toggle(id: string, on?: boolean) {
 
 /** Whether one of the dialogs for exporting and printing is open. */
 export const dialogOpen = () => ["#export", "#export-mesh", "#print"].some((id) => $<HTMLDialogElement>(id).open);
+
+/** The mark of another app, for a button that opens it. The marks are in index.html. */
+export function markOf(app: "jobview" | "boardview"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#${app}`);
+  svg.append(use);
+  return svg;
+}

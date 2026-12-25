@@ -179,6 +179,10 @@ white` and every other bolt. macOS only, and only once the app has been built an
 the same folder or the one above. The selected parts go along: KiCad names each one in the STEP file by its reference, such as
 J1. On Windows and Linux the board opens in the app that your system has for it, without selecting.
 
+**Parts and works orders**: if the file belongs to a [JobView](https://github.com/danielfoord/jobview) project, the Selection panel says which
+part the selected body is, how far it is, and which works order makes it. On macOS, Open in JobView shows it there (JobView 0.7 or
+later). StepView only reads the project, and follows it when it changes.
+
 ## Keyboard
 
 `F` fit (selection), `0`–`3` iso/front/top/right, `E` edges, `W` wireframe, `X` X-ray,
@@ -278,6 +282,7 @@ STEPVIEW_TRACE=1 cargo run --release -p stepview-loader --example inspect -- mod
 | `src/theme.ts`, `src-tauri/src/theme.rs` | Theme setting; colours are variables in `src/styles.css` |
 | `src-tauri/src/link.rs`, `src-tauri/Info.plist` | `stepview://` links |
 | `src-tauri/src/boardview.rs`, `src/boardview.ts` | The circuit board of a STEP file, and which of its parts are selected |
+| `src-tauri/src/jobview.rs`, `src/ui/jobview.ts` | Which part a body is in a JobView project |
 | `src-tauri/src/watch.rs` | Notices changes to open files |
 | `src/tree-match.ts` | Pairs tree nodes of two versions of a model (unit tested) |
 | `src-tauri/src/recent.rs` | Recent files: saved list, Open Recent menu, system recent documents |
