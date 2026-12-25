@@ -209,6 +209,15 @@ mod tests {
     }
 
     #[test]
+    fn a_project_with_a_design_is_read() {
+        let (lamp, projects) = (Lamp::new("design"), Projects::default());
+        std::fs::create_dir_all(lamp.0.join("work/designs")).unwrap();
+        lamp.write("work/jobview.toml", "format = 4\nname = \"Lamp\"\nroot = \"lamp\"\nstages = [\"Build\"]\nlast_order = 2\n");
+        lamp.write("work/designs/shade.toml", "[[requirements]]\nkey = \"R1\"\ntext = \"It lets light through\"\n");
+        assert_eq!(lamp.ask(&projects, "lamp.step", &["shade"]).unwrap().key, "shade");
+    }
+
+    #[test]
     fn a_link_names_the_project_and_the_part() {
         let link = link(Path::new("/a b/R&D #1/work"), "M3 × 10+");
         assert_eq!(link, "jobview://open?project=%2Fa%20b%2FR%26D%20%231%2Fwork&part=M3%20%C3%97%2010%2B");
