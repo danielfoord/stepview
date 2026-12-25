@@ -1773,7 +1773,7 @@ dependencies = [
 [[package]]
 name = "jobview-domain"
 version = "0.0.0"
-source = "git+https://github.com/danielfoord/jobview?rev=5f3fb44ed81c1392b6d13a1d82e813b8c2d9e5de#5f3fb44ed81c1392b6d13a1d82e813b8c2d9e5de"
+source = "git+https://github.com/danielfoord/jobview?rev=1166f544a67bbaa8426ae3450f55c13f961f619f#1166f544a67bbaa8426ae3450f55c13f961f619f"
 dependencies = [
  "chrono",
  "indexmap 2.15.0",
@@ -1784,11 +1784,12 @@ dependencies = [
 [[package]]
 name = "jobview-project"
 version = "0.0.0"
-source = "git+https://github.com/danielfoord/jobview?rev=5f3fb44ed81c1392b6d13a1d82e813b8c2d9e5de#5f3fb44ed81c1392b6d13a1d82e813b8c2d9e5de"
+source = "git+https://github.com/danielfoord/jobview?rev=1166f544a67bbaa8426ae3450f55c13f961f619f#1166f544a67bbaa8426ae3450f55c13f961f619f"
 dependencies = [
  "indexmap 2.15.0",
  "jobview-domain",
  "serde",
+ "sha2",
  "toml",
 ]
 

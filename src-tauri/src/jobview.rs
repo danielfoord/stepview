@@ -213,7 +213,7 @@ mod tests {
         let (lamp, projects) = (Lamp::new("design"), Projects::default());
         std::fs::create_dir_all(lamp.0.join("work/designs")).unwrap();
         lamp.write("work/jobview.toml", "format = 4\nname = \"Lamp\"\nroot = \"lamp\"\nstages = [\"Build\"]\nlast_order = 2\n");
-        lamp.write("work/designs/shade.toml", "[[requirements]]\nkey = \"R1\"\ntext = \"It lets light through\"\n");
+        lamp.write("work/designs/shade.toml", "[[requirements]]\nkey = \"R1\"\ntext = \"It lets light through\"\n[[revisions]]\nnumber = 1\nmade_on = \"2026-12-25\"\nwhat = \"The first\"\nverdict = \"approved\"\n[[revisions.files]]\nfile = \"lamp.step\"\ndigest = \"0000000000000000000000000000000000000000000000000000000000000000\"\n");
         assert_eq!(lamp.ask(&projects, "lamp.step", &["shade"]).unwrap().key, "shade");
     }
 
