@@ -715,6 +715,9 @@ main {
   gap: 6px;
   margin-bottom: 12px;
 }
+.props dl + .sel-actions {
+  margin-top: 10px;
+}
 .swatch {
   display: inline-block;
   width: 10px;

@@ -1631,6 +1631,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -1766,6 +1768,28 @@ checksum = "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264"
 dependencies = [
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "jobview-domain"
+version = "0.0.0"
+source = "git+https://github.com/danielfoord/jobview?rev=0e55740a78b242345ea130ce0aabf7fdfa43c75d#0e55740a78b242345ea130ce0aabf7fdfa43c75d"
+dependencies = [
+ "chrono",
+ "indexmap 2.15.0",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "jobview-project"
+version = "0.0.0"
+source = "git+https://github.com/danielfoord/jobview?rev=0e55740a78b242345ea130ce0aabf7fdfa43c75d#0e55740a78b242345ea130ce0aabf7fdfa43c75d"
+dependencies = [
+ "indexmap 2.15.0",
+ "jobview-domain",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -3346,6 +3370,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 name = "stepview"
 version = "0.0.0"
 dependencies = [
+ "jobview-project",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
