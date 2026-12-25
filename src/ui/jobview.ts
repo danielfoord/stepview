@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { SceneNode } from "../viewer/scene";
+import { markOf } from "./dom";
 import { files } from "./files";
 import { propsTable } from "./table";
 import { toast } from "./toast";
@@ -44,7 +45,7 @@ export function jobviewPart(node: SceneNode): HTMLElement {
       actions.className = "sel-actions";
       const b = document.createElement("button");
       b.className = "ghost small";
-      b.textContent = "Open in JobView";
+      b.append(markOf("jobview"), "Open in JobView");
       b.addEventListener("click", () => show(part));
       actions.append(b);
       host.append(actions);
