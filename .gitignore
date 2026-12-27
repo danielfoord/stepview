@@ -6,6 +6,7 @@ src-tauri/gen/schemas/
 *.log
 dev-payloads/
 .devbox/
+.codegraph/
 .rustup/
 LICENSES.txt
 *.key
